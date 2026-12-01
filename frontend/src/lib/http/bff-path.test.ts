@@ -22,4 +22,11 @@ describe("assertAllowedBffPath", () => {
     assert.doesNotThrow(() => assertAllowedBffPath("products/spreadsheet/export"));
     assert.doesNotThrow(() => assertAllowedBffPath("timeline/spreadsheet/export"));
   });
+
+  it("permite o XML da conversão RTC 2027", () => {
+    assert.equal(
+      toBffPath("/api/rtc-2027/conversions/c1/documents/d1/xml?version=original"),
+      "/api/bff/rtc-2027/conversions/c1/documents/d1/xml?version=original",
+    );
+  });
 });

@@ -1,0 +1,40 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import {
+  RTC_2027_BATCH_SIZE,
+  RTC_2027_MAX_FILE_BYTES,
+  uploadRtc2027Conversion,
+} from "@/lib/fiscal-api";
+
+export type Rtc2027UploadState = { error?: string; details?: string[]; success?: boolean };
+
+/** Pré-checagem só para dar resposta rápida; a barreira de segurança real fica no backend. */
+export async function converterRtc2027Action(
+  _prev: Rtc2027UploadState,
+  formData: FormData,
+): Promise<Rtc2027UploadState> {
+  const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  if (files.length !== RTC_2027_BATCH_SIZE) {
+    return { error: "Selecione exatamente 4 XMLs: Remessa, Retorno, Venda e Devolução" };
+  }
+  const invalid = files.filter(
+    (f) => !f.name.toLowerCase().endsWith(".xml") || f.size > RTC_2027_MAX_FILE_BYTES,
+  );
+  if (invalid.length > 0) {
+    return {
+      error: "Envie apenas arquivos .xml de até 500 KB",
+      details: invalid.map((f) => f.name),
+    };
+  }
+
+  try {
+    const result = await uploadRtc2027Conversion(files);
+    if (!result.ok) return { error: result.error, details: result.details };
+    revalidatePath("/");
+
+    return { success: true };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Erro ao converter os XMLs" };
+  }
+}

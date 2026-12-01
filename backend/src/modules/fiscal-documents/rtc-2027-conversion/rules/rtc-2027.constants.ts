@@ -19,9 +19,12 @@ export const TP_NF_CREDITO_DEVOLUCAO = "03";
 export const NATOP_CHAVES_DEVOLUCAO = ["DEVOLUCAO", "DEVOL", "RETORNO DE MERCADORIA NAO ENTREGUE"];
 export const NATOP_CHAVES_VENDA = ["VENDA"];
 
-/** Um CFOP em Remessa e Retorno (5949): a nota com <refNFe> é Retorno; sem, Remessa. */
-export const CFOPS_REMESSA = ["5949", "6949", "5915", "6915"];
-export const CFOPS_RETORNO = ["1949", "2949", "5949"];
+/**
+ * Um CFOP em Remessa e Retorno (5949): a nota com <refNFe> é Retorno; sem, Remessa.
+ * 5905/6905 e 1906/2906/1907/2907: remessa e retorno (físico ou simbólico) de depósito (Full).
+ */
+export const CFOPS_REMESSA = ["5949", "6949", "5915", "6915", "5905", "6905"];
+export const CFOPS_RETORNO = ["1949", "2949", "5949", "1906", "2906", "1907", "2907"];
 export const CFOPS_VENDA = ["5102", "6102"];
 export const CFOPS_DEVOLUCAO = ["1202", "2202"];
 

@@ -63,6 +63,23 @@ describe("convertRtc2027Batch", () => {
     );
   });
 
+  it("classifica remessa 6905 e retorno simbólico 2907 de depósito (Full)", () => {
+    const notes = convertRtc2027Batch(
+      guarded(FILES, (name, xml) =>
+        name === "remessa.xml"
+          ? xml.replaceAll("<CFOP>6949</CFOP>", "<CFOP>6905</CFOP>")
+          : name === "retorno.xml"
+            ? xml.replaceAll("<CFOP>2949</CFOP>", "<CFOP>2907</CFOP>")
+            : xml,
+      ),
+    );
+
+    assert.deepEqual(
+      notes.map((n) => n.tipo),
+      ["Remessa", "Retorno", "Venda", "Devolução"],
+    );
+  });
+
   it("relatório da venda: PIS/COFINS devolvidos à base, gDif, gRed e pCBS 8,8%", () => {
     const venda = byTipo(convertRtc2027Batch(guarded()), "Venda");
     const campo = (nome: string) => venda.campos.find((c) => c.campo === nome);
@@ -82,6 +99,27 @@ describe("convertRtc2027Batch", () => {
     assert.ok(
       venda.log.includes("Item 1 <gCBS>: redução de 60.0000% aplicada (pAliqEfet = 3.5200)."),
     );
+  });
+
+  it("vProdLiq tira o DIFAL (vICMSUFDest + vFCPUFDest), igual à base do IBS/CBS", () => {
+    const venda = byTipo(
+      convertRtc2027Batch(
+        guarded(FILES, (name, xml) =>
+          name === "venda.xml"
+            ? xml.replace(
+                "</imposto>",
+                "<ICMSUFDest><vICMSUFDest>62.86</vICMSUFDest><vFCPUFDest>1.00</vFCPUFDest></ICMSUFDest></imposto>",
+              )
+            : xml,
+        ),
+      ),
+      "Venda",
+    );
+
+    // 815.86 - 159.09 (ICMS) - 62.86 - 1.00 (DIFAL)
+    assert.ok(venda.convertedXml.includes("<vUnComLiq>592.9100000000</vUnComLiq>"));
+    assert.ok(venda.convertedXml.includes("<vProdLiq>592.91</vProdLiq>"));
+    assert.ok(venda.convertedXml.includes("<vProdLiqTot>592.91</vProdLiqTot>"));
   });
 
   it("devolução recebe natOp, finNFe 5 e tpNFCredito 03", () => {

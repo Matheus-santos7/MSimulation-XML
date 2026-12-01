@@ -566,14 +566,24 @@ function calcularGrupo(
   return [valor, vdif];
 }
 
-/** NT 2026.008: vUnComLiq/vProdLiq no item e vProdLiqTot no total (vProd sem ICMS e FCP). */
+/**
+ * NT 2026.008: vUnComLiq/vProdLiq no item e vProdLiqTot no total. Tira ICMS, FCP e DIFAL
+ * (vICMSUFDest/vFCPUFDest), igual à base do IBS/CBS do emissor (`calcIbsCbsItemVBc`).
+ */
 function preencherValorLiquido(n: Note): void {
   let totalLiq = ZERO;
   for (const det of findAll(n.infNFe, "det")) {
     const prod = required(det, "prod", `${n.tipo} item ${det.getAttribute("nItem")}`);
     const liq = new Dec(
       arred(
-        soma(prod, ["vProd"]).minus(soma(det, ["imposto/ICMS/*/vICMS", "imposto/ICMS/*/vFCP"])),
+        soma(prod, ["vProd"]).minus(
+          soma(det, [
+            "imposto/ICMS/*/vICMS",
+            "imposto/ICMS/*/vFCP",
+            "imposto/ICMSUFDest/vICMSUFDest",
+            "imposto/ICMSUFDest/vFCPUFDest",
+          ]),
+        ),
       ),
     );
     const qcom = soma(prod, ["qCom"]);

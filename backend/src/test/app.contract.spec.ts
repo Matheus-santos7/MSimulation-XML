@@ -855,6 +855,124 @@ describe("contrato HTTP — documentos fiscais", () => {
   }
 });
 
+/** Corpo multipart com vários arquivos no campo `files`. */
+function multipartFiles(files: { fileName: string; content: string }[]) {
+  const boundary = "----contract-boundary";
+  const parts = files.flatMap((file) => [
+    `--${boundary}`,
+    `Content-Disposition: form-data; name="files"; filename="${file.fileName}"`,
+    "Content-Type: application/xml",
+    "",
+    file.content,
+  ]);
+  const payload = [...parts, `--${boundary}--`, ""].join("\r\n");
+
+  return { payload, headers: { "content-type": `multipart/form-data; boundary=${boundary}` } };
+}
+
+describe("contrato HTTP — conversão RTC 2027 (MEMBER)", () => {
+  const ROUTE = "/api/rtc-2027/conversions";
+  const VENDA = readFileSync(
+    new URL(
+      "../modules/fiscal-documents/rtc-2027-conversion/test/fixtures/input/venda.xml",
+      import.meta.url,
+    ),
+    "utf-8",
+  );
+  let app: FastifyInstance;
+  let headers: Record<string, string>;
+
+  beforeAll(async () => {
+    app = await startApp();
+    headers = bearer(accessToken(app));
+  });
+  afterAll(() => app.close());
+
+  async function upload(files: { fileName: string; content: string }[]) {
+    const body = multipartFiles(files);
+
+    return app.inject({
+      method: "POST",
+      url: ROUTE,
+      payload: body.payload,
+      headers: { ...headers, ...body.headers },
+    });
+  }
+
+  const vendas = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ fileName: `venda-${i}.xml`, content: VENDA }));
+
+  it("GET lista vazia", async () => {
+    const res = await app.inject({ method: "GET", url: ROUTE, headers });
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.json(), []);
+  });
+
+  it("GET XML inexistente devolve 404", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: `${ROUTE}/${SAMPLE_ID}/documents/${SAMPLE_ID}/xml?version=original`,
+      headers,
+    });
+
+    assert.equal(res.statusCode, 404);
+    assert.deepEqual(res.json(), { error: "XML não encontrado" });
+  });
+
+  it("GET XML com id fora do formato devolve 400 Zod", async () => {
+    const res = await app.inject({ method: "GET", url: `${ROUTE}/1/documents/2/xml`, headers });
+
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(Object.keys(res.json()).sort(), ["details", "error"]);
+  });
+
+  it("POST recusa corpo que não é multipart", async () => {
+    const res = await app.inject({ method: "POST", url: ROUTE, payload: {}, headers });
+
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(res.json(), {
+      error: "Envie os XMLs como multipart/form-data (campo files)",
+    });
+  });
+
+  it("POST recusa lote com menos de 4 XMLs", async () => {
+    const res = await upload(vendas(3));
+
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(res.json(), {
+      error: "Envie exatamente 4 XMLs (Remessa, Retorno, Venda e Devolução)",
+    });
+  });
+
+  it("POST recusa mais de 4 arquivos", async () => {
+    const res = await upload(vendas(5));
+
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(res.json(), { error: "Envie exatamente 4 XMLs de até 500 KB cada" });
+  });
+
+  it("POST recusa XML com entidade externa (XXE) antes de converter", async () => {
+    const xxe = `<?xml version="1.0"?><!DOCTYPE x [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><x>&xxe;</x>`;
+    const res = await upload([...vendas(3), { fileName: "ataque.xml", content: xxe }]);
+
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(res.json(), {
+      error: "XML recusado — nenhuma alteração foi feita",
+      details: ["ataque.xml: declarações DOCTYPE/ENTITY não são permitidas"],
+    });
+  });
+
+  it("POST bloqueia lote inconsistente com 422 e a lista de motivos", async () => {
+    const res = await upload(vendas(4));
+    const body = res.json();
+
+    assert.equal(res.statusCode, 422);
+    assert.equal(body.error, "Lote bloqueado — nenhuma alteração foi feita");
+    assert.ok(body.details.includes("Nota de Remessa AUSENTE."));
+  });
+});
+
 describe("contrato HTTP — pedidos (ADMIN)", () => {
   let app: FastifyInstance;
   let headers: Record<string, string>;

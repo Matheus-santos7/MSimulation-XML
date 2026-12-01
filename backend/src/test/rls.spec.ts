@@ -96,4 +96,44 @@ describe.skipIf(!integrationDatabaseUrl)("Row-Level Security (Postgres real)", (
     expect(seen.itemIds).not.toEqual(expect.arrayContaining(seeded[tenantB]!.itemIds));
     expect(seen.consumoIds).not.toContain(seeded[tenantB]!.consumoId);
   });
+
+  it("should hide RTC 2027 conversions and their XMLs of another tenant", async () => {
+    const tenants = [await seedTenant(db.owner), await seedTenant(db.owner)];
+    const ids: Record<string, { conversionId: string; documentId: string }> = {};
+    for (const tenantId of tenants) {
+      const conversion = await db.owner.rtc2027Conversion.create({
+        data: {
+          tenantId,
+          createdBy: "user",
+          ntVersion: "NT",
+          documents: {
+            create: {
+              tenantId,
+              tipo: "Venda",
+              chave: "1".repeat(44),
+              fileName: "venda.xml",
+              originalXml: "<a/>",
+              convertedXml: "<b/>",
+              report: {},
+            },
+          },
+        },
+        include: { documents: true },
+      });
+      ids[tenantId] = { conversionId: conversion.id, documentId: conversion.documents[0]!.id };
+    }
+    const [tenantA, tenantB] = tenants as [string, string];
+
+    const seen = await runWithDbContext(db.app, { tenantId: tenantA }, async (tx) => ({
+      conversions: (await tx.rtc2027Conversion.findMany({ select: { id: true } })).map((r) => r.id),
+      documents: (await tx.rtc2027ConversionDocument.findMany({ select: { id: true } })).map(
+        (r) => r.id,
+      ),
+    }));
+
+    expect(seen.conversions).toContain(ids[tenantA]!.conversionId);
+    expect(seen.documents).toContain(ids[tenantA]!.documentId);
+    expect(seen.conversions).not.toContain(ids[tenantB]!.conversionId);
+    expect(seen.documents).not.toContain(ids[tenantB]!.documentId);
+  });
 });

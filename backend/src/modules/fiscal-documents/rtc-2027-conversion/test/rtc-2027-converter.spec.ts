@@ -1,0 +1,212 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "vitest";
+import {
+  convertRtc2027Batch,
+  Rtc2027BatchBlockedError,
+  type ConvertedNote,
+} from "../rules/rtc-2027-converter.js";
+import { guardNfeXml } from "../rules/xml-guard.js";
+
+/**
+ * Golden: `fixtures/expected` é a saída do `manipulador.py` (lxml) para `fixtures/input`, uma
+ * cadeia montada a partir dos fixtures do nfe-xml (sem dado de cliente), com PIS/COFINS valorados,
+ * gDif no IBS UF e gRed na CBS. A conversão em TS precisa sair byte a byte igual.
+ */
+const FILES = ["remessa.xml", "retorno.xml", "venda.xml", "devolucao.xml"];
+
+function fixture(dir: "input" | "expected", name: string): string {
+  return readFileSync(new URL(`./fixtures/${dir}/${name}`, import.meta.url), "utf-8");
+}
+
+function guarded(names = FILES, edit: (name: string, xml: string) => string = (_, xml) => xml) {
+  return names.map((name) =>
+    guardNfeXml(name, new TextEncoder().encode(edit(name, fixture("input", name)))),
+  );
+}
+
+function blockedDetails(fn: () => unknown): string[] {
+  try {
+    fn();
+  } catch (err) {
+    assert.ok(err instanceof Rtc2027BatchBlockedError);
+
+    return err.details;
+  }
+  assert.fail("esperava lote bloqueado");
+}
+
+function byTipo(notes: ConvertedNote[], tipo: ConvertedNote["tipo"]): ConvertedNote {
+  return notes.find((n) => n.tipo === tipo)!;
+}
+
+describe("convertRtc2027Batch", () => {
+  it("gera os mesmos XMLs que o manipulador Python", () => {
+    const notes = convertRtc2027Batch(guarded());
+
+    for (const note of notes) {
+      assert.equal(note.convertedXml, fixture("expected", note.fileName), note.fileName);
+    }
+  });
+
+  it("classifica as 4 notas na ordem da cadeia, mesmo enviadas fora de ordem", () => {
+    const notes = convertRtc2027Batch(guarded([...FILES].reverse()));
+
+    assert.deepEqual(
+      notes.map((n) => [n.tipo, n.fileName]),
+      [
+        ["Remessa", "remessa.xml"],
+        ["Retorno", "retorno.xml"],
+        ["Venda", "venda.xml"],
+        ["Devolução", "devolucao.xml"],
+      ],
+    );
+  });
+
+  it("relatório da venda: PIS/COFINS devolvidos à base, gDif, gRed e pCBS 8,8%", () => {
+    const venda = byTipo(convertRtc2027Batch(guarded()), "Venda");
+    const campo = (nome: string) => venda.campos.find((c) => c.campo === nome);
+
+    assert.deepEqual(campo("vTotTrib"), { campo: "vTotTrib", antes: "289.96", depois: "229.21" });
+    assert.deepEqual(campo("PIS+COFINS"), {
+      campo: "PIS+COFINS",
+      antes: "60.75",
+      depois: "removido",
+    });
+    assert.deepEqual(campo("vBCIBSCBS"), { campo: "vBCIBSCBS", antes: "656.77", depois: "717.52" });
+    assert.deepEqual(campo("vCBS total"), { campo: "vCBS total", antes: "5.91", depois: "25.26" });
+    assert.deepEqual(campo("pCBS"), { campo: "pCBS", antes: "0.90", depois: "8.8" });
+    assert.deepEqual(campo("vNFTot"), { campo: "vNFTot", antes: "815.86", depois: "841.77" });
+    assert.ok(venda.log.includes("Item 1: vBC IBS/CBS 656.77 + PIS/COFINS 60.75 = 717.52."));
+    assert.ok(venda.log.includes("Item 1 <gIBSUF>: diferimento aplicado (vDif = 0.07)."));
+    assert.ok(
+      venda.log.includes("Item 1 <gCBS>: redução de 60.0000% aplicada (pAliqEfet = 3.5200)."),
+    );
+  });
+
+  it("devolução recebe natOp, finNFe 5 e tpNFCredito 03", () => {
+    const devolucao = byTipo(convertRtc2027Batch(guarded()), "Devolução");
+
+    assert.deepEqual(
+      devolucao.campos.filter((c) => ["natOp", "finNFe", "tpNFCredito"].includes(c.campo)),
+      [
+        {
+          campo: "natOp",
+          antes: "Devolucao de venda",
+          depois: "Retorno de mercadoria não entregue",
+        },
+        { campo: "finNFe", antes: "4", depois: "5" },
+        { campo: "tpNFCredito", antes: "(inexistente)", depois: "03" },
+      ],
+    );
+  });
+
+  it("preserva BOM e declaração original", () => {
+    const [remessa] = convertRtc2027Batch(
+      guarded(FILES, (name, xml) => (name === "remessa.xml" ? `\uFEFF${xml}` : xml)),
+    );
+
+    assert.ok(remessa.convertedXml.startsWith('\uFEFF<?xml version="1.0" encoding="UTF-8"?>\n'));
+  });
+
+  it("bloqueia lote com 3 notas", () => {
+    const details = blockedDetails(() => convertRtc2027Batch(guarded(FILES.slice(0, 3))));
+
+    assert.ok(details.includes("O lote deve ter exatamente 4 XMLs, mas tem 3."));
+    assert.ok(details.includes("Nota de Devolução AUSENTE."));
+  });
+
+  it("bloqueia lote com duas vendas", () => {
+    const xmls = guarded();
+    const details = blockedDetails(() => convertRtc2027Batch([...xmls.slice(0, 3), xmls[2]]));
+
+    assert.ok(details.some((d) => d.startsWith("Mais de uma nota de Venda")));
+  });
+
+  it("bloqueia vínculo quebrado entre Venda e Retorno", () => {
+    const details = blockedDetails(() =>
+      convertRtc2027Batch(
+        guarded(FILES, (name, xml) =>
+          name === "venda.xml"
+            ? xml.replace(
+                "<refNFe>41260678242849000169550050000000041000000012",
+                "<refNFe>41260678242849000169550050000000099999999999",
+              )
+            : xml,
+        ),
+      ),
+    );
+
+    assert.ok(details.some((d) => d.startsWith("Vínculo quebrado: Venda")));
+  });
+
+  it("bloqueia nota com dois <detPag>", () => {
+    const details = blockedDetails(() =>
+      convertRtc2027Batch(
+        guarded(FILES, (name, xml) =>
+          name === "venda.xml" ? xml.replace(/(<detPag>[\s\S]*?<\/detPag>)/, "$1$1") : xml,
+        ),
+      ),
+    );
+
+    assert.ok(details.some((d) => d.includes("possui 2 <detPag>/<vPag>")));
+  });
+
+  it("bloqueia valor numérico inválido em vez de quebrar", () => {
+    const details = blockedDetails(() =>
+      convertRtc2027Batch(
+        guarded(FILES, (name, xml) =>
+          name === "venda.xml" ? xml.replace("<vPIS>10.84</vPIS>", "<vPIS>abc</vPIS>") : xml,
+        ),
+      ),
+    );
+
+    assert.deepEqual(details, ["Valor numérico inválido em <vPIS>: 'abc'."]);
+  });
+
+  it("bloqueia exponente gigante sem travar (DoS no toFixed)", () => {
+    const started = Date.now();
+    const details = blockedDetails(() =>
+      convertRtc2027Batch(
+        guarded(FILES, (name, xml) =>
+          name === "venda.xml"
+            ? xml.replace("<vPIS>10.84</vPIS>", "<vPIS>1e100000000</vPIS>")
+            : xml,
+        ),
+      ),
+    );
+
+    assert.deepEqual(details, ["Valor numérico inválido em <vPIS>: '1e100000000'."]);
+    assert.ok(Date.now() - started < 2000);
+  });
+
+  it("corta texto do usuário ecoado na mensagem de erro", () => {
+    const details = blockedDetails(() =>
+      convertRtc2027Batch(
+        guarded(FILES, (name, xml) =>
+          name === "venda.xml"
+            ? xml.replace("<vPIS>10.84</vPIS>", `<vPIS>${"9".repeat(500)}</vPIS>`)
+            : xml,
+        ),
+      ),
+    );
+
+    assert.equal(details[0], `Valor numérico inválido em <vPIS>: '${"9".repeat(60)}…'.`);
+  });
+
+  it("zera vTotTrib que ficaria negativo e avisa", () => {
+    const venda = byTipo(
+      convertRtc2027Batch(
+        guarded(FILES, (name, xml) =>
+          name === "venda.xml"
+            ? xml.replaceAll("<vTotTrib>289.96</vTotTrib>", "<vTotTrib>1.00</vTotTrib>")
+            : xml,
+        ),
+      ),
+      "Venda",
+    );
+
+    assert.ok(venda.avisos.includes("Item 1: vTotTrib ficaria negativo; ajustado para 0.00."));
+    assert.ok(venda.avisos.includes("vTotTrib do total ficaria negativo; ajustado para 0.00."));
+  });
+});

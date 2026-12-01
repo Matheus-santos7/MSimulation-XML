@@ -1,15 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SectionHeader, StatusBadge } from "@/components/fiscal-ui";
-import { Rtc2027Conversions } from "@/components/rtc-2027-conversions";
 import { TimelineChains } from "@/components/timeline-chains";
 import { TimelineExportButton } from "@/components/timeline-export-button";
-import {
-  listNfes,
-  listRtc2027Conversions,
-  isRtc2027UploadOpen,
-  listTimeline,
-} from "@/lib/fiscal-api";
+import { listNfes, listTimeline } from "@/lib/fiscal-api";
 import { brl } from "@/lib/format";
 import { panelSurfaceClass } from "@/lib/ui/shell-styles";
 
@@ -19,17 +13,10 @@ export const metadata: Metadata = {
 };
 
 export default async function DashboardPage() {
-  const [nfesResult, timelineResult, rtcResult] = await Promise.allSettled([
-    listNfes(),
-    listTimeline(),
-    listRtc2027Conversions(),
-  ]);
+  const [nfesResult, timelineResult] = await Promise.allSettled([listNfes(), listTimeline()]);
   const nfes = nfesResult.status === "fulfilled" ? nfesResult.value : [];
   const timeline = timelineResult.status === "fulfilled" ? timelineResult.value : [];
-  const rtcConversions = rtcResult.status === "fulfilled" ? rtcResult.value : [];
-  const unavailable = [nfesResult, timelineResult, rtcResult].some((r) => r.status === "rejected");
-  // shortcut: seção temporária da conversão RTC 2027; remover junto com o backend em jan/2027.
-  const rtcUploadOpen = isRtc2027UploadOpen();
+  const unavailable = [nfesResult, timelineResult].some((r) => r.status === "rejected");
 
   return (
     <div className="flex flex-1 min-h-0 flex-col gap-3 overflow-hidden p-4 lg:p-5">
@@ -55,11 +42,6 @@ export default async function DashboardPage() {
         <div className="min-h-0 flex-1 overflow-hidden">
           <TimelineChains groups={timeline} layout="rows" />
         </div>
-      </section>
-
-      <section className={`${panelSurfaceClass()} shrink-0 max-h-[30%] flex flex-col`}>
-        <SectionHeader title="Conversões RTC 2027 — XML no layout da Reforma (até 31/12/2026)" />
-        <Rtc2027Conversions conversions={rtcConversions} uploadOpen={rtcUploadOpen} />
       </section>
 
       <section className={`${panelSurfaceClass()} flex-1 min-h-0 flex flex-col`}>

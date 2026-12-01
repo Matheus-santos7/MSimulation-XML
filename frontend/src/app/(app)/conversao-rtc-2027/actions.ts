@@ -31,7 +31,7 @@ export async function converterRtc2027Action(
   try {
     const result = await uploadRtc2027Conversion(files);
     if (!result.ok) return { error: result.error, details: result.details };
-    revalidatePath("/");
+    revalidatePath("/conversao-rtc-2027");
 
     return { success: true };
   } catch (e) {

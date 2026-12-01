@@ -16,6 +16,7 @@ import {
   Sparkles,
   Settings2,
   Users,
+  FileCog,
 } from "lucide-react";
 import { AccountMenu } from "@/components/account/account-menu";
 import { BrandLogo } from "@/components/brand-logo";
@@ -38,6 +39,8 @@ const NAV_OPERACIONAL = [
   { href: "/nfe", label: "NF-e Emitidas", icon: FileText },
   { href: "/cte", label: "CT-e Transportes", icon: Truck },
   { href: "/eventos", label: "Eventos", icon: Bell },
+  // shortcut: menu temporário da conversão RTC 2027; remover em jan/2027.
+  { href: "/conversao-rtc-2027", label: "Conversão RTC 2027", icon: FileCog },
 ] as const;
 
 const NAV_CONFIG = [

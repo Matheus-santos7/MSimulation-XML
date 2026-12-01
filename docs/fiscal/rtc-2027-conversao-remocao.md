@@ -32,12 +32,12 @@ A remoção do código é manual. Este guia diz o que apagar e em que ordem.
 | Ação | Arquivo |
 |---|---|
 | Apagar | `frontend/src/components/rtc-2027-conversions.tsx` |
-| Apagar | `frontend/src/app/(app)/rtc-2027-actions.ts` |
+| Apagar a pasta (página e server action) | `frontend/src/app/(app)/conversao-rtc-2027/` |
 | Apagar | `frontend/src/lib/fiscal-api/rtc-2027.ts` |
 | Tirar a linha `export * from "./rtc-2027";` | `frontend/src/lib/fiscal-api/index.ts` |
 | Tirar a função `rtc2027XmlHref` e o teste dela | `frontend/src/lib/fiscal-xml-routes.ts` e `fiscal-xml-routes.test.ts` |
 | Tirar o prefixo `"rtc-2027/conversions/"` da allowlist e o teste dele | `frontend/src/lib/http/bff-path.ts` e `bff-path.test.ts` |
-| Tirar a seção "Conversões RTC 2027", o `listRtc2027Conversions()` do `Promise.allSettled`, o `isRtc2027UploadOpen()` e os imports | `frontend/src/app/(app)/page.tsx` |
+| Tirar o item "Conversão RTC 2027" do `NAV_OPERACIONAL` e o import do ícone `FileCog` | `frontend/src/components/app-shell.tsx` |
 
 Para conferir que não sobrou nada:
 

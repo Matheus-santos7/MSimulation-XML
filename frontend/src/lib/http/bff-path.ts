@@ -6,6 +6,8 @@ const ALLOWED_BFF_PREFIXES = [
   "fiscal-settings/",
   "products/spreadsheet/",
   "timeline/",
+  // XML original/convertido da conversão RTC 2027 (temporária, até 01/01/2027).
+  "rtc-2027/conversions/",
 ] as const;
 
 /** `/api/nfes/...` → `/api/bff/nfes/...` (preserva query string). */

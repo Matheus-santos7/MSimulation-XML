@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { fiscalEventHasXml, fiscalEventXmlHref, fiscalXmlHref } from "./fiscal-xml-routes.js";
+import {
+  fiscalEventHasXml,
+  fiscalEventXmlHref,
+  fiscalXmlHref,
+  rtc2027XmlHref,
+} from "./fiscal-xml-routes.js";
 
 describe("fiscalXmlHref", () => {
   it("monta caminhos da API para NF-e, evento, CT-e e inutilização", () => {
@@ -36,5 +41,14 @@ describe("fiscalEventXmlHref", () => {
     assert.equal(fiscalEventXmlHref({ id: "e3", tipo: "210210", chaveRef: "NFE123" }), null);
     assert.equal(fiscalEventHasXml({ tipo: "210210", chaveRef: "NFE123" }), false);
     assert.equal(fiscalEventHasXml({ tipo: "110111", chaveRef: "NFE123" }), true);
+  });
+});
+
+describe("rtc2027XmlHref", () => {
+  it("aponta para o XML original ou convertido da nota do lote", () => {
+    assert.deepEqual(rtc2027XmlHref("c1", "d1", "converted"), {
+      viewPath: "/api/rtc-2027/conversions/c1/documents/d1/xml?version=converted",
+      downloadPath: "/api/rtc-2027/conversions/c1/documents/d1/xml?version=converted",
+    });
   });
 });

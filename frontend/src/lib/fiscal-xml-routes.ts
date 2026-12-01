@@ -38,6 +38,17 @@ export function fiscalXmlHref(kind: FiscalXmlDocKind, id: string): FiscalXmlHref
   }
 }
 
+/** XML original ou convertido de uma nota da conversão RTC 2027 (o backend sempre envia como anexo). */
+export function rtc2027XmlHref(
+  conversionId: string,
+  documentId: string,
+  version: "original" | "converted",
+): FiscalXmlHref {
+  const path = `/api/rtc-2027/conversions/${conversionId}/documents/${documentId}/xml?version=${version}`;
+
+  return { viewPath: path, downloadPath: path };
+}
+
 /** Eventos com XML disponível: cancelamento (110111) e inutilização (INUT). */
 export function fiscalEventXmlHref(
   event: Pick<FiscalEventDto, "id" | "tipo" | "chaveRef">,

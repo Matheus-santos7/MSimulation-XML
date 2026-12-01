@@ -15,6 +15,9 @@ import { NfeService } from "./nfe/nfe.service.js";
 import { NumberInutilizationController } from "./number-inutilization/number-inutilization.controller.js";
 import { NumberInutilizationUseCase } from "./number-inutilization/use-cases/number-inutilization.usecase.js";
 import { ObservabilityController } from "./observability/observability.controller.js";
+import { Rtc2027ConversionController } from "./rtc-2027-conversion/rtc-2027-conversion.controller.js";
+import { Rtc2027ConversionRepository } from "./rtc-2027-conversion/rtc-2027-conversion.repository.js";
+import { Rtc2027ConversionService } from "./rtc-2027-conversion/rtc-2027-conversion.service.js";
 
 /**
  * Documentos fiscais: consulta de NF-e e CT-e, ciclo de vida da NF-e e observabilidade.
@@ -28,6 +31,7 @@ import { ObservabilityController } from "./observability/observability.controlle
  * | `inbound-conference/` | GET/POST /nfes/:chave/conferencia |
  * | `number-inutilization/` | POST /nfes/inutilizar |
  * | `observability/` | /fiscal-events, /audit-logs, /timeline (`?marketplace=`) |
+ * | `rtc-2027-conversion/` | POST/GET /rtc-2027/conversions, XML original/convertido (até 01/01/2027) |
  *
  * `nfe/xml` e `cte/xml` geram e guardam o XML; `shared/` tem o mapper de resposta e os DTOs
  * comuns. As rotas do ciclo de vida são ADMIN.
@@ -41,6 +45,7 @@ import { ObservabilityController } from "./observability/observability.controlle
     NfeController,
     CteController,
     ObservabilityController,
+    Rtc2027ConversionController,
   ],
   providers: [
     NfeRepository,
@@ -52,6 +57,8 @@ import { ObservabilityController } from "./observability/observability.controlle
     PhysicalReturnUseCase,
     InboundConferenceUseCase,
     NumberInutilizationUseCase,
+    Rtc2027ConversionRepository,
+    Rtc2027ConversionService,
   ],
 })
 export class FiscalDocumentsModule {}

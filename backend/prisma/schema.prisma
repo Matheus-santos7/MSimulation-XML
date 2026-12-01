@@ -129,6 +129,8 @@ model Tenant {
   unidadesLogisticas       TenantUnidadeLogistica[]
   movimentacoesProduto     MovimentacaoProduto[]
   users                    User[]
+  rtc2027Conversions         Rtc2027Conversion[]
+  rtc2027ConversionDocuments Rtc2027ConversionDocument[]
 
   @@unique([cnpj])
   @@map("tenants")
@@ -694,4 +696,43 @@ model TaxRule {
   @@unique([tenantId, ruleId], map: "uq_tax_rule_tenant_rule")
   @@index([tenantId], map: "idx_tax_rule_tenant")
   @@map("tax_rules")
+}
+
+/// Lote de 4 NF-e (Remessa, Retorno, Venda, Devolução) convertido para o layout RTC 2027.
+/// Temporário: o upload encerra em 01/01/2027; o histórico fica para consulta.
+model Rtc2027Conversion {
+  id        String   @id @default(uuid())
+  tenantId  String   @map("tenant_id")
+  createdBy String   @map("created_by")
+  ntVersion String   @map("nt_version") @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant    Tenant                      @relation(fields: [tenantId], references: [id])
+  documents Rtc2027ConversionDocument[]
+
+  @@index([tenantId, createdAt])
+  @@map("rtc_2027_conversions")
+}
+
+/// XML original e convertido de uma nota do lote, com o relatório antes/depois.
+model Rtc2027ConversionDocument {
+  id           String   @id @default(uuid())
+  tenantId     String   @map("tenant_id")
+  conversionId String   @map("conversion_id")
+  tipo         String   @db.VarChar(20)
+  chave        String   @db.VarChar(44)
+  fileName     String   @map("file_name") @db.VarChar(255)
+  originalXml  String   @map("original_xml") @db.Text
+  convertedXml String   @map("converted_xml") @db.Text
+  report       Json
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id])
+  conversion Rtc2027Conversion @relation(fields: [conversionId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([conversionId])
+  @@map("rtc_2027_conversion_documents")
 }

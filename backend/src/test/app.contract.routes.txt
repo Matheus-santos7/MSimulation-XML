@@ -40,6 +40,8 @@ GET /api/products
 GET /api/products/:id
 GET /api/products/spreadsheet/export
 GET /api/products/spreadsheet/template
+GET /api/rtc-2027/conversions
+GET /api/rtc-2027/conversions/:id/documents/:documentId/xml
 GET /api/tax-rules
 GET /api/tax-rules/catalog
 GET /api/tenants
@@ -90,6 +92,7 @@ POST /api/pedidos/checkout
 POST /api/products
 POST /api/products/bulk-upsert
 POST /api/products/import-spreadsheet
+POST /api/rtc-2027/conversions
 POST /api/tax-rules/bulk-upsert
 POST /api/tax-rules/import-spreadsheet
 POST /api/tenants

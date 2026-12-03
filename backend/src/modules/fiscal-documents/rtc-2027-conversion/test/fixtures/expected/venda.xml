@@ -116,18 +116,18 @@
             <gIBSCBS>
               <vBC>717.52</vBC>
               <gIBSUF>
-                <pIBSUF>0.10</pIBSUF>
+                <pIBSUF>0.05</pIBSUF>
                 <gDif>
                   <pDif>10.0000</pDif>
-                  <vDif>0.07</vDif>
+                  <vDif>0.04</vDif>
                 </gDif>
-                <vIBSUF>0.65</vIBSUF>
+                <vIBSUF>0.32</vIBSUF>
               </gIBSUF>
               <gIBSMun>
-                <pIBSMun>0.00</pIBSMun>
-                <vIBSMun>0.00</vIBSMun>
+                <pIBSMun>0.05</pIBSMun>
+                <vIBSMun>0.36</vIBSMun>
               </gIBSMun>
-              <vIBS>0.65</vIBS>
+              <vIBS>0.68</vIBS>
               <gCBS>
                 <pCBS>8.80</pCBS>
                 <gRed>
@@ -139,7 +139,7 @@
             </gIBSCBS>
           </IBSCBS>
         </imposto>
-        <vItem>841.77</vItem>
+        <vItem>841.80</vItem>
         <infAdProd>xPed:200001579233992 Total aproximado de tributos federais, estaduais e municipais: R$289,96</infAdProd>
       </det>
       <total>
@@ -167,16 +167,16 @@
           <vBCIBSCBS>717.52</vBCIBSCBS>
           <gIBS>
             <gIBSUF>
-              <vDif>0.07</vDif>
+              <vDif>0.04</vDif>
               <vDevTrib>0.00</vDevTrib>
-              <vIBSUF>0.65</vIBSUF>
+              <vIBSUF>0.32</vIBSUF>
             </gIBSUF>
             <gIBSMun>
               <vDif>0.00</vDif>
               <vDevTrib>0.00</vDevTrib>
-              <vIBSMun>0.00</vIBSMun>
+              <vIBSMun>0.36</vIBSMun>
             </gIBSMun>
-            <vIBS>0.65</vIBS>
+            <vIBS>0.68</vIBS>
             <vCredPres>0.00</vCredPres>
             <vCredPresCondSus>0.00</vCredPresCondSus>
           </gIBS>
@@ -188,7 +188,7 @@
             <vCredPresCondSus>0.00</vCredPresCondSus>
           </gCBS>
         </IBSCBSTot>
-        <vNFTot>841.77</vNFTot>
+        <vNFTot>841.80</vNFTot>
       </total>
       <transp>
         <modFrete>0</modFrete>
@@ -210,7 +210,7 @@
         <detPag>
           <indPag>0</indPag>
           <tPag>03</tPag>
-          <vPag>841.77</vPag>
+          <vPag>841.80</vPag>
           <card>
             <tpIntegra>1</tpIntegra>
             <CNPJ>03007331000141</CNPJ>

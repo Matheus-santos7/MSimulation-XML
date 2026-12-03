@@ -2,6 +2,8 @@ import type { Element } from "@xmldom/xmldom";
 import * as C from "./rtc-2027.constants.js";
 import {
   ALIQ_CBS,
+  ALIQ_IBS_MUN,
+  ALIQ_IBS_UF,
   arred,
   calcularGrupo,
   clip,
@@ -478,6 +480,7 @@ function recalcularIbsCbs(n: Note): void {
   let vitemAntes = ZERO;
   let vitemDepois = ZERO;
   const pcbsAntes = new Set<string>();
+  const pibsAntes = { uf: new Set<string>(), mun: new Set<string>() };
 
   for (const det of findAll(n.infNFe, "det")) {
     const item = det.getAttribute("nItem") ?? "";
@@ -505,23 +508,21 @@ function recalcularIbsCbs(n: Note): void {
     const vbc = dec(elVbc);
     somas.vBC = somas.vBC.plus(vbc);
 
-    // IBS (UF + Município): alíquotas mantidas
+    // IBS em 2027: 0,05% UF + 0,05% Município (arts. 343/344 da LC 214/2025)
     const ctx = `${n.tipo} item ${item}`;
-    const [vUf, dUf] = calcularGrupo(
-      n,
-      `Item ${item}`,
-      required(gibscbs, "gIBSUF", ctx),
-      "pIBSUF",
-      "vIBSUF",
-      vbc,
-    );
+    const guf = required(gibscbs, "gIBSUF", ctx);
+    const gmun = required(gibscbs, "gIBSMun", ctx);
+    pibsAntes.uf.add(textOf(find(guf, "pIBSUF")));
+    pibsAntes.mun.add(textOf(find(gmun, "pIBSMun")));
+    const [vUf, dUf] = calcularGrupo(n, `Item ${item}`, guf, "pIBSUF", "vIBSUF", vbc, ALIQ_IBS_UF);
     const [vMun, dMun] = calcularGrupo(
       n,
       `Item ${item}`,
-      required(gibscbs, "gIBSMun", ctx),
+      gmun,
       "pIBSMun",
       "vIBSMun",
       vbc,
+      ALIQ_IBS_MUN,
     );
     const vIbs = vUf.plus(vMun);
     setText(required(gibscbs, "vIBS", ctx), vIbs.toFixed(MONEY_PLACES));
@@ -568,6 +569,12 @@ function recalcularIbsCbs(n: Note): void {
     if (el && !somas[chave].isZero()) setText(el, arred(somas[chave]));
   }
 
+  if (pibsAntes.uf.size > 0) {
+    n.antes.set("pIBSUF", [...pibsAntes.uf].sort().join(", "));
+    n.depois.set("pIBSUF", C.ALIQUOTA_IBS_UF_2027);
+    n.antes.set("pIBSMun", [...pibsAntes.mun].sort().join(", "));
+    n.depois.set("pIBSMun", C.ALIQUOTA_IBS_MUN_2027);
+  }
   if (pcbsAntes.size > 0) {
     n.antes.set("pCBS", [...pcbsAntes].sort().join(", "));
     n.depois.set("pCBS", C.ALIQUOTA_CBS);

@@ -61,11 +61,14 @@ describe("convertRtc2027Batch com CT-e", () => {
     );
   });
 
-  it("CT-e da Venda: base sem PIS/COFINS, pCBS 8,8% e vTotDFe = vTPrest + IBS + CBS", () => {
+  it("CT-e da Venda: base sem PIS/COFINS, IBS 0,05% + 0,05%, pCBS 8,8%, vTPrestLiq e vTotDFe", () => {
     const cte = byTipo(convertRtc2027Batch(guarded([...NFES, ...CTES])), "CT-e Venda");
 
     assert.deepEqual(campos(cte), {
       "vBC IBS/CBS": ["36.65", "40.39"],
+      vTPrestLiq: ["(inexistente)", "40.39"],
+      pIBSUF: ["0.10", "0.05"],
+      pIBSMun: ["0.00", "0.05"],
       vIBS: ["0.04", "0.04"],
       pCBS: ["0.90", "8.8"],
       vCBS: ["0.33", "3.55"],
@@ -73,17 +76,20 @@ describe("convertRtc2027Batch com CT-e", () => {
     });
     assert.ok(cte.convertedXml.includes("<pCBS>8.80</pCBS>"));
     assert.ok(cte.convertedXml.includes("<vTotDFe>49.49</vTotDFe>"));
+    // NT 2026.004: vTPrestLiq vem logo depois de vTPrest, antes de vRec.
+    assert.match(cte.convertedXml, /<vTPrest>45\.90<\/vTPrest>\s*<vTPrestLiq>40\.39<\/vTPrestLiq>\s*<vRec>/);
     assert.ok(cte.convertedXml.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
     assert.ok(cte.convertedXml.includes("<nProt>"), "protocolo preservado");
   });
 
-  it("CT-e da Remessa: IBS UF recalculado sobre a base nova", () => {
+  it("CT-e da Remessa: IBS dividido entre UF e Município sobre a base nova", () => {
     const cte = byTipo(convertRtc2027Batch(guarded([...NFES, ...CTES])), "CT-e Remessa");
 
     assert.deepEqual(campos(cte)["vBC IBS/CBS"], ["95.83", "105.60"]);
-    assert.ok(cte.convertedXml.includes("<vIBSUF>0.11</vIBSUF>"));
+    assert.ok(cte.convertedXml.includes("<vIBSUF>0.05</vIBSUF>"));
+    assert.ok(cte.convertedXml.includes("<vIBSMun>0.05</vIBSMun>"));
     assert.deepEqual(campos(cte).vCBS, ["0.86", "9.29"]);
-    assert.deepEqual(campos(cte).vTotDFe, ["120.00", "129.40"]);
+    assert.deepEqual(campos(cte).vTotDFe, ["120.00", "129.39"]);
   });
 
   it("tira o DIFAL do frete (ICMSUFFim) da base", () => {

@@ -2,12 +2,15 @@ import type { Element } from "@xmldom/xmldom";
 import * as C from "./rtc-2027.constants.js";
 import {
   ALIQ_CBS,
+  ALIQ_IBS_MUN,
+  ALIQ_IBS_UF,
   arred,
   calcularGrupo,
   clip,
   dec,
   find,
   findAll,
+  isText,
   MONEY_PLACES,
   required,
   Rtc2027BatchBlockedError,
@@ -22,7 +25,8 @@ import { CTE_NAMESPACE, type GuardedXml } from "./xml-guard.js";
 /**
  * CT-e opcionais do lote RTC 2027 (frete da Remessa e da Venda). Espelha a regra da NF-e:
  * PIS/COFINS deixam de existir e voltam para a base do IBS/CBS (vBC = vTPrest − ICMS − DIFAL),
- * pCBS vai para a alíquota de 2027, IBS mantém a alíquota e vTotDFe = vTPrest + vIBS + vCBS.
+ * pCBS vai para a alíquota de 2027, o IBS se divide em 0,05% UF + 0,05% Município,
+ * vTPrestLiq (NT 2026.004) recebe o valor sem tributos e vTotDFe = vTPrest + vIBS + vCBS.
  * A assinatura e o protocolo não são tocados.
  *
  * shortcut: vale até 01/01/2027, quando o CT-e já nasce no layout novo.
@@ -142,12 +146,17 @@ export function converterCte(n: CteNote): void {
     `vBC IBS/CBS = vTPrest ${arred(vtprest)} − ICMS/DIFAL ${arred(deducoes)} = ${textOf(elVbc)} ` +
       "(PIS/COFINS deixam de ser deduzidos).",
   );
+  preencherValorLiquido(n, textOf(elVbc));
 
   const vbc = dec(elVbc);
   const gUf = required(gibscbs, "gIBSUF", n.fileName);
   const gMun = required(gibscbs, "gIBSMun", n.fileName);
-  const [vUf] = calcularGrupo(n, PRESTACAO, gUf, "pIBSUF", "vIBSUF", vbc);
-  const [vMun] = calcularGrupo(n, PRESTACAO, gMun, "pIBSMun", "vIBSMun", vbc);
+  n.antes.set("pIBSUF", textOf(find(gUf, "pIBSUF")));
+  n.antes.set("pIBSMun", textOf(find(gMun, "pIBSMun")));
+  const [vUf] = calcularGrupo(n, PRESTACAO, gUf, "pIBSUF", "vIBSUF", vbc, ALIQ_IBS_UF);
+  const [vMun] = calcularGrupo(n, PRESTACAO, gMun, "pIBSMun", "vIBSMun", vbc, ALIQ_IBS_MUN);
+  n.depois.set("pIBSUF", textOf(find(gUf, "pIBSUF")));
+  n.depois.set("pIBSMun", textOf(find(gMun, "pIBSMun")));
   const vIbs = vUf.plus(vMun);
   const elVibs = required(gibscbs, "vIBS", n.fileName);
   n.antes.set("vIBS", textOf(elVibs));
@@ -166,4 +175,28 @@ export function converterCte(n: CteNote): void {
   setText(elTot, arred(vtprest.plus(vIbs).plus(vCbs)));
   n.depois.set("vTotDFe", textOf(elTot));
   n.log.push(`vTotDFe = vTPrest + vIBS + vCBS = ${textOf(elTot)}.`);
+}
+
+/**
+ * vTPrestLiq (NT 2026.004): valor da prestação sem tributos, igual à base do IBS/CBS, como o
+ * vProdLiq da NF-e. Opcional no schema; criado logo após <vTPrest> com a mesma indentação.
+ */
+function preencherValorLiquido(n: CteNote, valor: string): void {
+  const vtprest = required(n.infCte, "vPrest/vTPrest", n.fileName);
+  const vprest = vtprest.parentNode as Element;
+  let liq = find(vprest, "vTPrestLiq");
+  n.antes.set("vTPrestLiq", liq ? textOf(liq) : "(inexistente)");
+  if (!liq) {
+    let next = vtprest.nextSibling;
+    let tail = "";
+    while (next && isText(next)) {
+      tail += next.nodeValue ?? "";
+      next = next.nextSibling;
+    }
+    liq = vprest.ownerDocument!.createElementNS(vprest.namespaceURI, "vTPrestLiq");
+    vprest.insertBefore(liq, next);
+    if (tail) vprest.insertBefore(vprest.ownerDocument!.createTextNode(tail), next);
+  }
+  setText(liq, valor);
+  n.depois.set("vTPrestLiq", valor);
 }

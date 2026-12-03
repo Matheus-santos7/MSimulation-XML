@@ -10,6 +10,9 @@ export const RTC_2027_CONVERSION_DEADLINE = new Date("2027-01-01T00:00:00-03:00"
 export const RTC_2027_NT_VERSION = "NT 2025.002 v1.50 + NT 2026.008 v1.01";
 
 export const ALIQUOTA_CBS = "8.8";
+/** IBS em 2027 e 2028: 0,05% UF + 0,05% Município (arts. 343/344 da LC 214/2025; NT CT-e 2026.004, regras 316/321). */
+export const ALIQUOTA_IBS_UF_2027 = "0.05";
+export const ALIQUOTA_IBS_MUN_2027 = "0.05";
 
 export const NATOP_DEVOLUCAO = "Retorno de mercadoria não entregue";
 export const FIN_NFE_DEVOLUCAO = "5";

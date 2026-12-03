@@ -42,6 +42,8 @@ export type Dec = Decimal;
 
 export const ZERO = new Dec(0);
 export const ALIQ_CBS = new Dec(C.ALIQUOTA_CBS);
+export const ALIQ_IBS_UF = new Dec(C.ALIQUOTA_IBS_UF_2027);
+export const ALIQ_IBS_MUN = new Dec(C.ALIQUOTA_IBS_MUN_2027);
 export const MONEY_PLACES = 2;
 export const UNIT_PLACES = 10;
 const DEFAULT_PLACES = 4;

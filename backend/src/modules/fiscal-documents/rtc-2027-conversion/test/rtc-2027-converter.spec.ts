@@ -9,9 +9,10 @@ import {
 import { guardNfeXml } from "../rules/xml-guard.js";
 
 /**
- * Golden: `fixtures/expected` é a saída do `manipulador.py` (lxml) para `fixtures/input`, uma
+ * Golden: `fixtures/expected` nasceu da saída do `manipulador.py` (lxml) para `fixtures/input`, uma
  * cadeia montada a partir dos fixtures do nfe-xml (sem dado de cliente), com PIS/COFINS valorados,
- * gDif no IBS UF e gRed na CBS. A conversão em TS precisa sair byte a byte igual.
+ * gDif no IBS UF e gRed na CBS. Única divergência intencional do script: o IBS de 2027 dividido
+ * em 0,05% UF + 0,05% Município (o script mantinha a alíquota de 2026). Saída byte a byte igual.
  */
 const FILES = ["remessa.xml", "retorno.xml", "venda.xml", "devolucao.xml"];
 
@@ -80,7 +81,7 @@ describe("convertRtc2027Batch", () => {
     );
   });
 
-  it("relatório da venda: PIS/COFINS devolvidos à base, gDif, gRed e pCBS 8,8%", () => {
+  it("relatório da venda: PIS/COFINS devolvidos à base, IBS 2027, gDif, gRed e pCBS 8,8%", () => {
     const venda = byTipo(convertRtc2027Batch(guarded()), "Venda");
     const campo = (nome: string) => venda.campos.find((c) => c.campo === nome);
 
@@ -93,9 +94,11 @@ describe("convertRtc2027Batch", () => {
     assert.deepEqual(campo("vBCIBSCBS"), { campo: "vBCIBSCBS", antes: "656.77", depois: "717.52" });
     assert.deepEqual(campo("vCBS total"), { campo: "vCBS total", antes: "5.91", depois: "25.26" });
     assert.deepEqual(campo("pCBS"), { campo: "pCBS", antes: "0.90", depois: "8.8" });
-    assert.deepEqual(campo("vNFTot"), { campo: "vNFTot", antes: "815.86", depois: "841.77" });
+    assert.deepEqual(campo("pIBSUF"), { campo: "pIBSUF", antes: "0.10", depois: "0.05" });
+    assert.deepEqual(campo("pIBSMun"), { campo: "pIBSMun", antes: "0.00", depois: "0.05" });
+    assert.deepEqual(campo("vNFTot"), { campo: "vNFTot", antes: "815.86", depois: "841.80" });
     assert.ok(venda.log.includes("Item 1: vBC IBS/CBS 656.77 + PIS/COFINS 60.75 = 717.52."));
-    assert.ok(venda.log.includes("Item 1 <gIBSUF>: diferimento aplicado (vDif = 0.07)."));
+    assert.ok(venda.log.includes("Item 1 <gIBSUF>: diferimento aplicado (vDif = 0.04)."));
     assert.ok(
       venda.log.includes("Item 1 <gCBS>: redução de 60.0000% aplicada (pAliqEfet = 3.5200)."),
     );

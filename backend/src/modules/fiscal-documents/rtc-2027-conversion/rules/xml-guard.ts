@@ -1,8 +1,15 @@
 import { DOMParser, type Document, type Element } from "@xmldom/xmldom";
 
 export const NFE_NAMESPACE = "http://www.portalfiscal.inf.br/nfe";
+export const CTE_NAMESPACE = "http://www.portalfiscal.inf.br/cte";
 
-/** Teto da SEFAZ para a mensagem da NF-e; barra arquivo inflado antes do parse. */
+/** Raízes aceitas e o elemento que carrega a chave (`Id` = prefixo + 44 dígitos). */
+const DOCUMENTS = [
+  { namespace: NFE_NAMESPACE, roots: ["nfeProc", "NFe"], inf: "infNFe", prefix: "NFe" },
+  { namespace: CTE_NAMESPACE, roots: ["cteProc", "CTe"], inf: "infCte", prefix: "CTe" },
+] as const;
+
+/** Teto da SEFAZ para a mensagem da NF-e/CT-e; barra arquivo inflado antes do parse. */
 export const MAX_XML_BYTES = 500 * 1024;
 const MAX_ELEMENTS = 50_000;
 const MAX_DEPTH = 64;
@@ -35,8 +42,8 @@ const DEFAULT_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>';
 
 /**
  * Barreira de entrada do XML enviado pelo usuário. Roda ANTES do parser e recusa tudo que
- * uma NF-e legítima não tem: DTD/entidades (XXE, billion laughs), instruções de processamento,
- * encoding diferente de UTF-8, tamanho excessivo, aninhamento patológico e raiz fora da NF-e.
+ * uma NF-e ou CT-e legítimo não tem: DTD/entidades (XXE, billion laughs), instruções de processamento,
+ * encoding diferente de UTF-8, tamanho excessivo, aninhamento patológico e raiz fora da NF-e/CT-e.
  */
 export function guardNfeXml(fileName: string, bytes: Uint8Array): GuardedXml {
   const fail = (motivo: string): never => {
@@ -86,16 +93,23 @@ export function guardNfeXml(fileName: string, bytes: Uint8Array): GuardedXml {
 
   const root = document?.documentElement;
   if (!document || !root) return fail("XML sem elemento raiz");
-  if (root.namespaceURI !== NFE_NAMESPACE || !["nfeProc", "NFe"].includes(root.localName ?? "")) {
-    fail("o arquivo não é uma NF-e (raiz nfeProc/NFe no namespace da NF-e)");
+  const doc = DOCUMENTS.find(
+    (d) =>
+      root.namespaceURI === d.namespace &&
+      (d.roots as readonly string[]).includes(root.localName ?? ""),
+  );
+  if (!doc) {
+    return fail(
+      "o arquivo não é uma NF-e nem um CT-e (raiz nfeProc/NFe ou cteProc/CTe no namespace oficial)",
+    );
   }
 
   assertTreeLimits(root, fail);
 
-  const infNFe = document.getElementsByTagNameNS(NFE_NAMESPACE, "infNFe")[0];
-  const chave = (infNFe?.getAttribute("Id") ?? "").replace(/^NFe/, "");
+  const inf = document.getElementsByTagNameNS(doc.namespace, doc.inf)[0];
+  const chave = (inf?.getAttribute("Id") ?? "").replace(new RegExp(`^${doc.prefix}`), "");
   if (!new RegExp(`^\\d{${CHAVE_LENGTH}}$`).test(chave)) {
-    fail("<infNFe> sem Id de 44 dígitos");
+    fail(`<${doc.inf}> sem Id de 44 dígitos`);
   }
 
   return { fileName, declaration, document };

@@ -1,8 +1,8 @@
-import type { NoteType, ReportField } from "../rules/rtc-2027-converter.js";
+import type { DocumentType, ReportField } from "../rules/rtc-2027-converter.js";
 
 export type Rtc2027ConversionDocumentResponseDTO = {
   id: string;
-  tipo: NoteType;
+  tipo: DocumentType;
   chave: string;
   fileName: string;
   campos: ReportField[];
@@ -10,7 +10,10 @@ export type Rtc2027ConversionDocumentResponseDTO = {
   avisos: string[];
 };
 
-/** Lote convertido (4 notas na ordem Remessa → Retorno → Venda → Devolução), sem o XML. */
+/**
+ * Lote convertido, sem o XML: 4 NF-e e até 2 CT-e na ordem
+ * Remessa → CT-e Remessa → Retorno → Venda → CT-e Venda → Devolução.
+ */
 export type Rtc2027ConversionResponseDTO = {
   id: string;
   createdAt: string;

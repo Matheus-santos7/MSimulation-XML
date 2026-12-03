@@ -1,10 +1,49 @@
-import { Decimal } from "decimal.js";
-import { XMLSerializer, type Element, type Node } from "@xmldom/xmldom";
+import type { Element } from "@xmldom/xmldom";
 import * as C from "./rtc-2027.constants.js";
-import { NFE_NAMESPACE, type GuardedXml } from "./xml-guard.js";
+import {
+  ALIQ_CBS,
+  arred,
+  calcularGrupo,
+  clip,
+  dec,
+  Dec,
+  find,
+  findAll,
+  isText,
+  local,
+  MONEY_PLACES,
+  normalizar,
+  positionalChildren,
+  removeWithTail,
+  required,
+  Rtc2027BatchBlockedError,
+  setText,
+  soma,
+  textOf,
+  UNIT_PLACES,
+  ZERO,
+  DOCUMENT_TYPES,
+  report,
+  serialize,
+  type ConvertedNote,
+  type Doc,
+  type DocumentType,
+} from "./rtc-2027-xml.js";
+import { carregarCte, converterCte, vincularCtes } from "./rtc-2027-cte-converter.js";
+import { CTE_NAMESPACE, NFE_NAMESPACE, type GuardedXml } from "./xml-guard.js";
+
+// Contrato público do conversor (service, DTO e testes importam daqui).
+export {
+  DOCUMENT_TYPES,
+  Rtc2027BatchBlockedError,
+  type ConvertedNote,
+  type DocumentType,
+  type ReportField,
+} from "./rtc-2027-xml.js";
 
 /**
- * Conversão de um lote (Remessa, Retorno, Venda, Devolução) de NF-e para o layout RTC 2027.
+ * Conversão de um lote (Remessa, Retorno, Venda, Devolução) de NF-e para o layout RTC 2027;
+ * os CT-e opcionais ficam em `rtc-2027-cte-converter.ts`.
  * Porte 1:1 do `manipulador.py`: mesma ordem de regras, mesmos textos de relatório e o mesmo
  * tratamento de espaço em branco do lxml (`remove` leva o texto que segue a tag; `insert`
  * entra antes do irmão seguinte). A `<Signature>` e o protocolo não são tocados.
@@ -12,167 +51,20 @@ import { NFE_NAMESPACE, type GuardedXml } from "./xml-guard.js";
  * shortcut: porta do script Python; vale até 01/01/2027, quando o XML já nasce no layout novo.
  */
 
-export const NOTE_TYPES = ["Remessa", "Retorno", "Venda", "Devolução"] as const;
-export type NoteType = (typeof NOTE_TYPES)[number];
+const NFE_TYPES = ["Remessa", "Retorno", "Venda", "Devolução"] as const;
+type NfeType = (typeof NFE_TYPES)[number];
 
-export type ReportField = { campo: string; antes: string; depois: string };
-
-export type ConvertedNote = {
-  tipo: NoteType;
-  chave: string;
-  fileName: string;
-  convertedXml: string;
-  campos: ReportField[];
-  log: string[];
-  avisos: string[];
-};
-
-/** Lote recusado pela trava de consistência; `details` lista cada motivo. */
-export class Rtc2027BatchBlockedError extends Error {
-  constructor(readonly details: string[]) {
-    super("Lote bloqueado — nenhuma alteração foi feita");
-    this.name = "Rtc2027BatchBlockedError";
-  }
-}
-
-// Mesmo contexto do `decimal` do Python: 28 dígitos, meio-par nas operações; o arredondamento
-// explícito (`arred`) é meio-para-cima.
-const Dec = Decimal.clone({ precision: 28, rounding: Decimal.ROUND_HALF_EVEN });
-type Dec = Decimal;
-
-const ZERO = new Dec(0);
-const ALIQ_CBS = new Dec(C.ALIQUOTA_CBS);
-const MONEY_PLACES = 2;
-const UNIT_PLACES = 10;
-const DEFAULT_PLACES = 4;
-const ELEMENT_NODE = 1;
-const TEXT_NODE = 3;
-const CDATA_NODE = 4;
-
-type Note = {
-  fileName: string;
-  declaration: string;
-  root: Element;
+type Note = Doc & {
   infNFe: Element;
   ide: Element;
   chave: string;
-  tipo: NoteType | "?";
+  tipo: NfeType | "?";
   natOp: string;
   cfop: string;
   refNFe: string[];
   dfeRef: string[];
   pisCofinsItem: Map<string, Dec>;
-  antes: Map<string, string>;
-  depois: Map<string, string>;
-  log: string[];
-  avisos: string[];
 };
-
-// ---------------------------------------------------------------------------
-// Utilitários de DOM (equivalentes ao ElementPath do lxml com o namespace da NF-e)
-// ---------------------------------------------------------------------------
-const isElement = (node: Node): node is Element => node.nodeType === ELEMENT_NODE;
-const isText = (node: Node) => node.nodeType === TEXT_NODE || node.nodeType === CDATA_NODE;
-const local = (node: Node) => (isElement(node) ? (node.localName ?? "") : "");
-
-function childElements(el: Element, name: string): Element[] {
-  const out: Element[] = [];
-  for (let child = el.firstChild; child; child = child.nextSibling) {
-    if (!isElement(child)) continue;
-    if (name === "*" || (child.namespaceURI === NFE_NAMESPACE && child.localName === name)) {
-      out.push(child);
-    }
-  }
-
-  return out;
-}
-
-function findAll(el: Element | null | undefined, path: string): Element[] {
-  if (!el) return [];
-
-  return path
-    .split("/")
-    .reduce<Element[]>((nodes, step) => nodes.flatMap((n) => childElements(n, step)), [el]);
-}
-
-function find(el: Element | null | undefined, path: string): Element | null {
-  return findAll(el, path)[0] ?? null;
-}
-
-function textOf(el: Element | null): string {
-  return el?.textContent ?? "";
-}
-
-function setText(el: Element, value: string): void {
-  while (el.firstChild) el.removeChild(el.firstChild);
-  el.appendChild(el.ownerDocument!.createTextNode(value));
-}
-
-/** Formato dos valores da NF-e. Barra exponente (`1e100000000` travaria o `toFixed`) e lixo. */
-const NUMERIC_RE = /^-?\d{1,15}(\.\d{1,10})?$/;
-/** Texto do usuário que volta em mensagem de erro/relatório (natOp tem 60 no layout). */
-const MAX_ECHO = 60;
-
-const clip = (texto: string) => (texto.length > MAX_ECHO ? `${texto.slice(0, MAX_ECHO)}…` : texto);
-
-function dec(el: Element | null): Dec {
-  const raw = (el?.textContent ?? "0").trim() || "0";
-  if (!NUMERIC_RE.test(raw)) {
-    throw new Rtc2027BatchBlockedError([
-      `Valor numérico inválido em <${local(el!)}>: '${clip(raw)}'.`,
-    ]);
-  }
-
-  return new Dec(raw);
-}
-
-function arred(value: Dec, places = MONEY_PLACES): string {
-  return value.toDecimalPlaces(places, Decimal.ROUND_HALF_UP).toFixed(places);
-}
-
-/** Mantém a mesma quantidade de casas decimais do valor original. */
-function casasDecimais(texto: string | null, padrao = DEFAULT_PLACES): number {
-  const t = (texto ?? "").trim();
-
-  return t.includes(".") ? Math.min(t.split(".")[1].length, UNIT_PLACES) : padrao;
-}
-
-function normalizar(texto: string): string {
-  return texto
-    .normalize("NFKD")
-    .replace(/\p{Mn}/gu, "")
-    .toUpperCase();
-}
-
-function soma(el: Element | null, caminhos: string[]): Dec {
-  return caminhos.reduce((acc, c) => findAll(el, c).reduce((s, e) => s.plus(dec(e)), acc), ZERO);
-}
-
-/** Irmãos que contam como posição no lxml (tudo menos texto). */
-function positionalChildren(el: Element): Node[] {
-  const out: Node[] = [];
-  for (let child = el.firstChild; child; child = child.nextSibling) {
-    if (!isText(child)) out.push(child);
-  }
-
-  return out;
-}
-
-/** `remove` do lxml: tira a tag e o texto que vem depois dela (o "tail"). */
-function removeWithTail(el: Element): void {
-  const parent = el.parentNode!;
-  while (el.nextSibling && isText(el.nextSibling)) parent.removeChild(el.nextSibling);
-  parent.removeChild(el);
-}
-
-function required(el: Element | null, path: string, contexto: string): Element {
-  const found = find(el, path);
-  if (!found) {
-    throw new Rtc2027BatchBlockedError([`${contexto}: <${path}> não encontrado.`]);
-  }
-
-  return found;
-}
 
 // ---------------------------------------------------------------------------
 // Carga e classificação
@@ -218,7 +110,7 @@ function carregar(xml: GuardedXml): Note {
   return note;
 }
 
-function classificar(n: Note): NoteType | "?" {
+function classificar(n: Note): NfeType | "?" {
   const nat = normalizar(n.natOp);
   if (C.NATOP_CHAVES_DEVOLUCAO.some((k) => nat.includes(k))) return "Devolução";
 
@@ -357,9 +249,9 @@ function criarTagsAusentes(n: Note): void {
 // ---------------------------------------------------------------------------
 // 1. Trava de consistência
 // ---------------------------------------------------------------------------
-function validarLote(notas: Note[]): Record<NoteType, Note> {
+function validarLote(notas: Note[]): Record<NfeType, Note> {
   const erros: string[] = [];
-  const porTipo = new Map<NoteType, Note[]>(NOTE_TYPES.map((t) => [t, []]));
+  const porTipo = new Map<NfeType, Note[]>(NFE_TYPES.map((t) => [t, []]));
 
   for (const n of notas) {
     n.tipo = classificar(n);
@@ -372,8 +264,8 @@ function validarLote(notas: Note[]): Record<NoteType, Note> {
     }
   }
 
-  if (notas.length !== NOTE_TYPES.length) {
-    erros.push(`O lote deve ter exatamente 4 XMLs, mas tem ${notas.length}.`);
+  if (notas.length !== NFE_TYPES.length) {
+    erros.push(`O lote deve ter exatamente 4 NF-e, mas tem ${notas.length}.`);
   }
   for (const [tipo, lista] of porTipo) {
     if (lista.length === 0) erros.push(`Nota de ${tipo} AUSENTE.`);
@@ -383,11 +275,11 @@ function validarLote(notas: Note[]): Record<NoteType, Note> {
   }
   if (erros.length > 0) throw new Rtc2027BatchBlockedError(erros);
 
-  const nf = Object.fromEntries(NOTE_TYPES.map((t) => [t, porTipo.get(t)![0]])) as Record<
-    NoteType,
+  const nf = Object.fromEntries(NFE_TYPES.map((t) => [t, porTipo.get(t)![0]])) as Record<
+    NfeType,
     Note
   >;
-  const vinculos: [NoteType, NoteType, string[], string][] = [
+  const vinculos: [NfeType, NfeType, string[], string][] = [
     ["Retorno", "Remessa", nf.Retorno.refNFe, "<refNFe>"],
     ["Venda", "Retorno", nf.Venda.refNFe, "<refNFe>"],
     ["Devolução", "Venda", nf["Devolução"].dfeRef, "<DFeReferenciado>/<chaveAcesso>"],
@@ -519,53 +411,6 @@ function removerPisCofins(n: Note): void {
   }
 }
 
-// ---------------------------------------------------------------------------
-// 3 e 4. Base IBS/CBS + IBS + CBS + vItem / vNFTot / vPag
-// ---------------------------------------------------------------------------
-/** Recalcula gIBSUF, gIBSMun ou gCBS do item com gRed (alíquota efetiva) e gDif (diferimento). */
-function calcularGrupo(
-  n: Note,
-  item: string,
-  grupo: Element,
-  tagP: string,
-  tagV: string,
-  vbc: Dec,
-  aliquotaNova?: Dec,
-): [Dec, Dec] {
-  const ctx = `${n.tipo} item ${item} <${local(grupo)}>`;
-  const p = required(grupo, tagP, ctx);
-  if (aliquotaNova) setText(p, arred(aliquotaNova, casasDecimais(textOf(p))));
-  let aliquota = dec(p);
-
-  const gred = find(grupo, "gRed");
-  if (gred) {
-    const predEl = required(gred, "pRedAliq", ctx);
-    const pred = dec(predEl);
-    const efet = required(gred, "pAliqEfet", ctx);
-    const casas = casasDecimais(textOf(efet));
-    aliquota = new Dec(arred(aliquota.times(new Dec(1).minus(pred.div(100))), casas));
-    setText(efet, aliquota.toFixed(casas));
-    n.log.push(
-      `Item ${item} <${local(grupo)}>: redução de ${textOf(predEl).trim()}% aplicada (pAliqEfet = ${aliquota.toFixed(casas)}).`,
-    );
-  }
-
-  const bruto = new Dec(arred(vbc.times(aliquota).div(100)));
-  let vdif = ZERO;
-  const gdif = find(grupo, "gDif");
-  if (gdif) {
-    vdif = new Dec(arred(bruto.times(dec(required(gdif, "pDif", ctx))).div(100)));
-    setText(required(gdif, "vDif", ctx), vdif.toFixed(MONEY_PLACES));
-    n.log.push(
-      `Item ${item} <${local(grupo)}>: diferimento aplicado (vDif = ${vdif.toFixed(MONEY_PLACES)}).`,
-    );
-  }
-  const valor = bruto.minus(vdif);
-  setText(required(grupo, tagV, ctx), valor.toFixed(MONEY_PLACES));
-
-  return [valor, vdif];
-}
-
 /**
  * NT 2026.008: vUnComLiq/vProdLiq no item e vProdLiqTot no total. Tira ICMS, FCP e DIFAL
  * (vICMSUFDest/vFCPUFDest), igual à base do IBS/CBS do emissor (`calcIbsCbsItemVBc`).
@@ -664,7 +509,7 @@ function recalcularIbsCbs(n: Note): void {
     const ctx = `${n.tipo} item ${item}`;
     const [vUf, dUf] = calcularGrupo(
       n,
-      item,
+      `Item ${item}`,
       required(gibscbs, "gIBSUF", ctx),
       "pIBSUF",
       "vIBSUF",
@@ -672,7 +517,7 @@ function recalcularIbsCbs(n: Note): void {
     );
     const [vMun, dMun] = calcularGrupo(
       n,
-      item,
+      `Item ${item}`,
       required(gibscbs, "gIBSMun", ctx),
       "pIBSMun",
       "vIBSMun",
@@ -684,7 +529,7 @@ function recalcularIbsCbs(n: Note): void {
     // CBS: alíquota da constante
     const gcbs = required(gibscbs, "gCBS", ctx);
     pcbsAntes.add(textOf(find(gcbs, "pCBS")));
-    const [vCbs, dCbs] = calcularGrupo(n, item, gcbs, "pCBS", "vCBS", vbc, ALIQ_CBS);
+    const [vCbs, dCbs] = calcularGrupo(n, `Item ${item}`, gcbs, "pCBS", "vCBS", vbc, ALIQ_CBS);
 
     somas.vIBSUF = somas.vIBSUF.plus(vUf);
     somas.vIBSMun = somas.vIBSMun.plus(vMun);
@@ -787,42 +632,40 @@ function ajustarDevolucao(n: Note): void {
 // ---------------------------------------------------------------------------
 // Execução
 // ---------------------------------------------------------------------------
-function serialize(n: Note): string {
-  return n.declaration + new XMLSerializer().serializeToString(n.root);
-}
-
-function report(n: Note): ReportField[] {
-  return [...n.antes].map(([campo, antes]) => ({
-    campo,
-    antes,
-    depois: n.depois.get(campo) ?? "",
-  }));
+function toConverted(n: Doc & { chave: string }): ConvertedNote {
+  return {
+    tipo: n.tipo as DocumentType,
+    chave: n.chave,
+    fileName: n.fileName,
+    convertedXml: serialize(n),
+    campos: report(n),
+    log: n.log,
+    avisos: n.avisos,
+  };
 }
 
 /**
- * Converte um lote de 4 XMLs já validados por `guardNfeXml`.
+ * Converte um lote já validado por `guardNfeXml`: as 4 NF-e da cadeia e, opcionais, o CT-e da
+ * Remessa e o da Venda. Devolve na ordem de `DOCUMENT_TYPES`.
  * @throws {Rtc2027BatchBlockedError} Lote incompleto, com vínculo quebrado ou faltando campo obrigatório
  */
 export function convertRtc2027Batch(files: GuardedXml[]): ConvertedNote[] {
-  const nf = validarLote(files.map(carregar));
+  const isCte = (f: GuardedXml) => f.document.documentElement?.namespaceURI === CTE_NAMESPACE;
+  const nf = validarLote(files.filter((f) => !isCte(f)).map(carregar));
+  const ctes = vincularCtes(files.filter(isCte).map(carregarCte), {
+    Remessa: nf.Remessa.chave,
+    Venda: nf.Venda.chave,
+  });
+
   for (const n of Object.values(nf)) {
     removerPisCofins(n);
     recalcularIbsCbs(n);
     preencherValorLiquido(n);
   }
   ajustarDevolucao(nf["Devolução"]);
+  ctes.forEach(converterCte);
 
-  return NOTE_TYPES.map((tipo) => {
-    const n = nf[tipo];
+  const docs: (Doc & { chave: string })[] = [...Object.values(nf), ...ctes];
 
-    return {
-      tipo,
-      chave: n.chave,
-      fileName: n.fileName,
-      convertedXml: serialize(n),
-      campos: report(n),
-      log: n.log,
-      avisos: n.avisos,
-    };
-  });
+  return DOCUMENT_TYPES.flatMap((tipo) => docs.filter((d) => d.tipo === tipo).map(toConverted));
 }

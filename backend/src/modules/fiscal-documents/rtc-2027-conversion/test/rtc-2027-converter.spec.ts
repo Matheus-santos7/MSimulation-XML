@@ -150,7 +150,7 @@ describe("convertRtc2027Batch", () => {
   it("bloqueia lote com 3 notas", () => {
     const details = blockedDetails(() => convertRtc2027Batch(guarded(FILES.slice(0, 3))));
 
-    assert.ok(details.includes("O lote deve ter exatamente 4 XMLs, mas tem 3."));
+    assert.ok(details.includes("O lote deve ter exatamente 4 NF-e, mas tem 3."));
     assert.ok(details.includes("Nota de Devolução AUSENTE."));
   });
 

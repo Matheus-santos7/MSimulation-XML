@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  RTC_2027_BATCH_SIZE,
+  RTC_2027_MAX_BATCH_SIZE,
+  RTC_2027_MIN_BATCH_SIZE,
   RTC_2027_MAX_FILE_BYTES,
   uploadRtc2027Conversion,
 } from "@/lib/fiscal-api";
@@ -15,8 +16,11 @@ export async function converterRtc2027Action(
   formData: FormData,
 ): Promise<Rtc2027UploadState> {
   const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
-  if (files.length !== RTC_2027_BATCH_SIZE) {
-    return { error: "Selecione exatamente 4 XMLs: Remessa, Retorno, Venda e Devolução" };
+  if (files.length < RTC_2027_MIN_BATCH_SIZE || files.length > RTC_2027_MAX_BATCH_SIZE) {
+    return {
+      error:
+        "Selecione de 4 a 6 XMLs: Remessa, Retorno, Venda e Devolução, mais o CT-e da Remessa e o da Venda, se houver",
+    };
   }
   const invalid = files.filter(
     (f) => !f.name.toLowerCase().endsWith(".xml") || f.size > RTC_2027_MAX_FILE_BYTES,

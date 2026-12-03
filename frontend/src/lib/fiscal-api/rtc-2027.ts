@@ -3,7 +3,9 @@ import { toUserFacingError } from "@/lib/user-facing-error";
 
 /** Conversão de XML de NF-e para o layout RTC 2027 (temporária, encerra em 01/01/2027). */
 export const RTC_2027_DEADLINE = new Date("2027-01-01T00:00:00-03:00");
-export const RTC_2027_BATCH_SIZE = 4;
+/** 4 NF-e obrigatórias + CT-e da Remessa e da Venda, opcionais. */
+export const RTC_2027_MIN_BATCH_SIZE = 4;
+export const RTC_2027_MAX_BATCH_SIZE = 6;
 export const RTC_2027_MAX_FILE_BYTES = 500 * 1024;
 
 /** Upload aberto até a virada de 2027 (o backend recusa com 410 depois). */
@@ -15,7 +17,7 @@ export type Rtc2027ReportField = { campo: string; antes: string; depois: string 
 
 export type Rtc2027DocumentDto = {
   id: string;
-  tipo: "Remessa" | "Retorno" | "Venda" | "Devolução";
+  tipo: "Remessa" | "CT-e Remessa" | "Retorno" | "Venda" | "CT-e Venda" | "Devolução";
   chave: string;
   fileName: string;
   campos: Rtc2027ReportField[];

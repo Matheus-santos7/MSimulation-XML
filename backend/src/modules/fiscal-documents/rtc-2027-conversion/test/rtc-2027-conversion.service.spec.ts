@@ -112,7 +112,7 @@ describe("Rtc2027ConversionService", () => {
     assert.equal(err.status, 400);
     assert.deepEqual(err.body?.details, [
       "a.xml: declarações DOCTYPE/ENTITY não são permitidas",
-      "b.xml: o arquivo não é uma NF-e (raiz nfeProc/NFe no namespace da NF-e)",
+      "b.xml: o arquivo não é uma NF-e nem um CT-e (raiz nfeProc/NFe ou cteProc/CTe no namespace oficial)",
     ]);
     assert.equal(insert.mock.calls.length, 0);
   });

@@ -21,7 +21,7 @@ import {
 import { resolveRtc2027Upload } from "./rtc-2027-conversion-upload.js";
 import { Rtc2027ConversionService } from "./rtc-2027-conversion.service.js";
 
-/** Parse + conversão de 4 XMLs custa CPU; 10 lotes por minuto cobre o uso de um analista. */
+/** Parse + conversão de até 6 XMLs custa CPU; 10 lotes por minuto cobre o uso de um analista. */
 const CONVERT_MAX_PER_MINUTE = 10;
 const XML_CONTENT_TYPE = "application/xml; charset=utf-8";
 

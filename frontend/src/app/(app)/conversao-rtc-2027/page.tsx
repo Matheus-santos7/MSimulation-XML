@@ -14,7 +14,7 @@ export default async function ConversaoRtc2027Page() {
     <div className="p-6 space-y-6">
       <PageHeader
         title="Conversão RTC 2027"
-        subtitle="Converte um lote de 4 XMLs de NF-e (Remessa, Retorno, Venda e Devolução) para o layout da Reforma Tributária. Disponível até 31/12/2026."
+        subtitle="Converte o cenário (4 NF-e: Remessa, Retorno, Venda e Devolução, mais os CT-e da Remessa e da Venda, opcionais) para o layout da Reforma Tributária. Disponível até 31/12/2026."
       />
       <section className={`${panelSurfaceClass()} flex flex-col`}>
         <Rtc2027Conversions conversions={conversions} uploadOpen={isRtc2027UploadOpen()} />

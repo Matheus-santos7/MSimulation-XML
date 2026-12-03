@@ -11,9 +11,9 @@ import { Rtc2027ConversionRepository, type XmlVersion } from "./rtc-2027-convers
 import type { UploadedXml } from "./rtc-2027-conversion-upload.js";
 import {
   convertRtc2027Batch,
-  NOTE_TYPES,
+  DOCUMENT_TYPES,
   Rtc2027BatchBlockedError,
-  type NoteType,
+  type DocumentType,
   type ReportField,
 } from "./rules/rtc-2027-converter.js";
 import { RTC_2027_CONVERSION_DEADLINE, RTC_2027_NT_VERSION } from "./rules/rtc-2027.constants.js";
@@ -28,7 +28,7 @@ type ConversionRow = { id: string; createdAt: Date; ntVersion: string; documents
 type StoredReport = { campos: ReportField[]; log: string[]; avisos: string[] };
 
 /**
- * Conversão de lotes de NF-e para o layout RTC 2027 (temporária, até 01/01/2027).
+ * Conversão de lotes de NF-e (e CT-e opcionais) para o layout RTC 2027 (temporária, até 01/01/2027).
  * A rota de upload roda com `@SkipDbContext()`: a barreira de segurança e a conversão (CPU) ficam
  * fora da transação, que só abre para gravar.
  */
@@ -113,7 +113,7 @@ function toDocument(row: DocumentRow): Rtc2027ConversionDocumentResponseDTO {
 
   return {
     id: row.id,
-    tipo: row.tipo as NoteType,
+    tipo: row.tipo as DocumentType,
     chave: row.chave,
     fileName: row.fileName,
     campos: report.campos ?? [],
@@ -123,7 +123,7 @@ function toDocument(row: DocumentRow): Rtc2027ConversionDocumentResponseDTO {
 }
 
 function toResponse(row: ConversionRow): Rtc2027ConversionResponseDTO {
-  const order = (tipo: string) => NOTE_TYPES.indexOf(tipo as NoteType);
+  const order = (tipo: string) => DOCUMENT_TYPES.indexOf(tipo as DocumentType);
 
   return {
     id: row.id,

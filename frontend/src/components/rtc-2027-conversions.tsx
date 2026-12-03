@@ -30,8 +30,9 @@ export function Rtc2027Conversions({ conversions, uploadOpen }: Props) {
       {uploadOpen && (
         <form action={action} className="space-y-2 border-b border-border/70 px-4 py-3">
           <p className="text-xs text-muted-foreground">
-            Envie os 4 XMLs do cenário (Remessa, Retorno, Venda e Devolução). O XML convertido
-            mantém a assinatura original, que deixa de ser válida: use só para teste.
+            Envie os 4 XMLs de NF-e do cenário (Remessa, Retorno, Venda e Devolução) e, se houver,
+            o CT-e da Remessa e o da Venda. O XML convertido mantém a assinatura original, que
+            deixa de ser válida: use só para teste.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <input

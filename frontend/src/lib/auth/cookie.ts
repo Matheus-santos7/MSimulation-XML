@@ -28,3 +28,6 @@ export function authCookieBaseOptions() {
 export function authCookieOptions(maxAge: number) {
   return { ...authCookieBaseOptions(), maxAge };
 }
+
+/** Caminho da página, repassado pelo `proxy` ao layout do app (sobrescrito a cada request). */
+export const PATHNAME_HEADER = "x-pathname";

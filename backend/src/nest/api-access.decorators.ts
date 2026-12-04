@@ -1,5 +1,12 @@
-import { applyDecorators, UseGuards, UseInterceptors } from "@nestjs/common";
-import { AdminGuard, EmailVerifiedGuard, JwtAuthGuard, TenantGuard } from "./auth/guards.js";
+import { applyDecorators, SetMetadata, UseGuards, UseInterceptors } from "@nestjs/common";
+import {
+  AdminGuard,
+  EmailVerifiedGuard,
+  JwtAuthGuard,
+  RTC_2027_SCOPE,
+  Rtc2027ScopeGuard,
+  TenantGuard,
+} from "./auth/guards.js";
 import { DbContextInterceptor } from "./db/db-context.interceptor.js";
 import { RateLimit, RateLimitInterceptor } from "./http/rate-limit.interceptor.js";
 
@@ -10,7 +17,7 @@ import { RateLimit, RateLimitInterceptor } from "./http/rate-limit.interceptor.j
  */
 export function ProtectedApi() {
   return applyDecorators(
-    UseGuards(JwtAuthGuard, TenantGuard, EmailVerifiedGuard),
+    UseGuards(JwtAuthGuard, TenantGuard, EmailVerifiedGuard, Rtc2027ScopeGuard),
     RateLimit("protected-api"),
     UseInterceptors(RateLimitInterceptor, DbContextInterceptor),
   );
@@ -24,4 +31,9 @@ export function AuthenticatedApi() {
 /** Rota restrita a ADMIN. Os guards de método rodam depois dos do controller. */
 export function AdminOnly() {
   return UseGuards(AdminGuard);
+}
+
+/** Libera a rota para o login exclusivo `RTC_2027` (os outros papéis não são afetados). */
+export function Rtc2027Scope() {
+  return SetMetadata(RTC_2027_SCOPE, true);
 }

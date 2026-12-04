@@ -13,7 +13,7 @@ export type AuthSessionDto = {
   needsOnboarding: boolean;
   twoFactorEnabled?: boolean;
   emailVerified?: boolean;
-  role?: "ADMIN" | "MEMBER";
+  role?: "ADMIN" | "MEMBER" | "RTC_2027";
 };
 
 /** Login interrompido — exige segundo fator antes de emitir sessão completa. */
@@ -39,7 +39,7 @@ export type AuthMeDto = {
   needsOnboarding: boolean;
   twoFactorEnabled?: boolean;
   emailVerified?: boolean;
-  role?: "ADMIN" | "MEMBER";
+  role?: "ADMIN" | "MEMBER" | "RTC_2027";
 };
 
 export type TwoFactorSetupDto = {

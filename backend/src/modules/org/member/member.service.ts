@@ -27,12 +27,13 @@ export class MemberService {
     return this.orNotFound(await this.memberRepository.findById(id, tenantId));
   }
 
-  /** Novo usuário MEMBER. @throws {OrgError.MemberConflict} E-mail já cadastrado */
+  /** Novo usuário MEMBER ou RTC_2027. @throws {OrgError.MemberConflict} E-mail já cadastrado */
   async create(tenantId: string, command: CreateMemberRequestDTO): Promise<OrgUser> {
     return this.memberRepository.create(tenantId, {
       email: command.email,
       name: command.name,
       passwordHash: await this.passwordHasher.hash(command.password),
+      role: command.role,
     });
   }
 

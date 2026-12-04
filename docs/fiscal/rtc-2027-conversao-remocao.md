@@ -118,6 +118,16 @@ pnpm --filter @msimulation-xml/frontend test
    grep -rni "rtc2027\|rtc-2027\|rtc_2027" backend/src   # só o client gerado pode aparecer, e só se as tabelas ficaram
    ```
 
+## Login exclusivo `RTC_2027`
+
+O papel `RTC_2027` (enum `UserRole`) dá um login que só vê a conversão. Para removê-lo:
+
+1. Troque esses usuários para `MEMBER` ou exclua-os (`UPDATE users SET role = 'MEMBER' WHERE role = 'RTC_2027'`).
+2. Apague `Rtc2027ScopeGuard`, `RTC_2027_SCOPE` e `@Rtc2027Scope()` (`backend/src/nest/auth/guards.ts`, `backend/src/nest/api-access.decorators.ts`) e o `isRtc2027Only` de `lib/auth/access-control.ts`.
+3. Tire `RTC_2027` dos tipos de papel (backend e frontend), do DTO de criação de membro e do select "Acesso" em `usuario-form-fields.tsx`.
+4. No frontend, apague `isRtc2027OnlyRole`, `isRtc2027OnlyPath` e `RTC_2027_ONLY_HOME` (`lib/auth/roles.ts`), o bloco `rtc2027Only` do `app-shell.tsx` e do layout `(app)`. O header `x-pathname` do `proxy.ts` só existe para isso.
+5. O Postgres não remove valor de enum: para tirar `RTC_2027` do tipo, recrie o enum numa migration.
+
 ## Fora do código
 
 - O PRD `.claude/prds/conversao-xml-nfe-rtc-2027.prd.md` tem o marco 3, "Desativação": marque como `complete`.

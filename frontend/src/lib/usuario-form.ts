@@ -4,6 +4,7 @@ export type UsuarioFormValues = {
   email: string;
   name: string;
   password: string;
+  role?: "MEMBER" | "RTC_2027";
 };
 
 export type UsuarioFormState = {
@@ -18,6 +19,7 @@ export function inputToFormValues(input: UserInput): UsuarioFormValues {
     email: input.email,
     name: input.name ?? "",
     password: input.password,
+    role: input.role,
   };
 }
 
@@ -41,6 +43,7 @@ export function parseUsuarioCreateForm(formData: FormData): UserInput {
     email: String(formData.get("email") ?? "").trim(),
     name: name.length > 0 ? name : undefined,
     password: String(formData.get("password") ?? ""),
+    role: formData.get("role") === "RTC_2027" ? "RTC_2027" : "MEMBER",
   };
 }
 

@@ -12,7 +12,10 @@ type Props = {
   mode?: "create" | "edit";
 };
 
-function fieldError(fieldErrors: Record<string, string[]> | undefined, key: string): string | undefined {
+function fieldError(
+  fieldErrors: Record<string, string[]> | undefined,
+  key: string,
+): string | undefined {
   return fieldErrors?.[key]?.[0];
 }
 
@@ -26,6 +29,7 @@ export function UsuarioFormFields({
   const email = draft?.email ?? user?.email ?? "";
   const name = draft?.name ?? user?.name ?? "";
   const password = draft?.password ?? "";
+  const role = draft?.role ?? "MEMBER";
 
   return (
     <div className="space-y-4">
@@ -83,6 +87,23 @@ export function UsuarioFormFields({
           <p className="text-xs text-destructive">{fieldError(fieldErrors, "password")}</p>
         )}
       </div>
+
+      {mode === "create" && (
+        <div className="space-y-1.5">
+          <label htmlFor={`${idPrefix}-role`} className="text-sm font-medium">
+            Acesso
+          </label>
+          <select
+            id={`${idPrefix}-role`}
+            name="role"
+            defaultValue={role}
+            className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+          >
+            <option value="MEMBER">Sistema completo</option>
+            <option value="RTC_2027">Somente Conversão RTC 2027</option>
+          </select>
+        </div>
+      )}
     </div>
   );
 }

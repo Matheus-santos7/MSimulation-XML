@@ -1,5 +1,8 @@
-/** Papel do utilizador dentro do tenant. ADMIN gere utilizadores; MEMBER é operacional. */
-export type OrgUserRole = "ADMIN" | "MEMBER";
+/**
+ * Papel do utilizador dentro do tenant. ADMIN gere utilizadores; MEMBER é operacional;
+ * RTC_2027 só acessa a Conversão RTC 2027 (temporário, até 01/01/2027).
+ */
+export type OrgUserRole = "ADMIN" | "MEMBER" | "RTC_2027";
 
 /**
  * Utilizador vinculado a um tenant (visão Org / gestão de equipa).
@@ -26,6 +29,7 @@ export type CreateMemberData = {
   email: string;
   name?: string;
   passwordHash: string;
+  role: Exclude<OrgUserRole, "ADMIN">;
 };
 
 export type UpdateMemberData = {

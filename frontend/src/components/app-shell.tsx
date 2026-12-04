@@ -21,10 +21,8 @@ import {
 import { AccountMenu } from "@/components/account/account-menu";
 import { BrandLogo } from "@/components/brand-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
-import {
-  shellNavLinkClass,
-  shellNavSectionLabelClass,
-} from "@/lib/ui/shell-styles";
+import { shellNavLinkClass, shellNavSectionLabelClass } from "@/lib/ui/shell-styles";
+import { RTC_2027_ONLY_HOME } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
 import type { TenantDto } from "@/lib/fiscal-types";
 
@@ -55,11 +53,14 @@ function AppShellInner({
   tenant,
   userEmail,
   userName,
+  rtc2027Only = false,
   children,
 }: {
   tenant?: TenantDto;
   userEmail?: string;
   userName?: string;
+  /** Login exclusivo da Conversão RTC 2027: o menu mostra só essa página. */
+  rtc2027Only?: boolean;
   children: React.ReactNode;
 }) {
   const path = usePathname() ?? "/";
@@ -70,39 +71,48 @@ function AppShellInner({
     <div className="flex h-dvh w-full overflow-hidden bg-background text-foreground text-[15px]">
       <aside className="w-56 shrink-0 border-r border-sidebar-border flex flex-col bg-sidebar">
         <div className="px-3.5 py-3.5 border-b border-sidebar-border">
-          <BrandLogo variant="full" href="/" />
+          <BrandLogo variant="full" href={rtc2027Only ? RTC_2027_ONLY_HOME : "/"} />
         </div>
 
-        <nav className="flex-1 px-2.5 py-2.5 space-y-0.5 overflow-hidden">
-          <Link href="/" className={shellNavLinkClass(path === "/")}>
-            <span className="size-1.5 rounded-full bg-success shrink-0" />
-            <span className="font-medium">Dashboard</span>
-          </Link>
+        {rtc2027Only ? (
+          <nav className="flex-1 px-2.5 py-2.5 space-y-0.5 overflow-hidden">
+            <Link href={RTC_2027_ONLY_HOME} className={shellNavLinkClass(true)}>
+              <FileCog className="size-4 shrink-0 opacity-80" />
+              <span className="truncate">Conversão RTC 2027</span>
+            </Link>
+          </nav>
+        ) : (
+          <nav className="flex-1 px-2.5 py-2.5 space-y-0.5 overflow-hidden">
+            <Link href="/" className={shellNavLinkClass(path === "/")}>
+              <span className="size-1.5 rounded-full bg-success shrink-0" />
+              <span className="font-medium">Dashboard</span>
+            </Link>
 
-          <div className={shellNavSectionLabelClass()}>Operacional</div>
-          {NAV_OPERACIONAL.map((item) => {
-            const Icon = item.icon;
-            const active = isActive(item.href);
-            return (
-              <Link key={item.href} href={item.href} className={shellNavLinkClass(active)}>
-                <Icon className="size-4 shrink-0 opacity-80" />
-                <span className="truncate">{item.label}</span>
-              </Link>
-            );
-          })}
+            <div className={shellNavSectionLabelClass()}>Operacional</div>
+            {NAV_OPERACIONAL.map((item) => {
+              const Icon = item.icon;
+              const active = isActive(item.href);
+              return (
+                <Link key={item.href} href={item.href} className={shellNavLinkClass(active)}>
+                  <Icon className="size-4 shrink-0 opacity-80" />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            })}
 
-          <div className={shellNavSectionLabelClass()}>Configuração</div>
-          {NAV_CONFIG.map((item) => {
-            const Icon = item.icon;
-            const active = isActive(item.href);
-            return (
-              <Link key={item.href} href={item.href} className={shellNavLinkClass(active)}>
-                <Icon className="size-4 shrink-0 opacity-80" />
-                <span className="truncate">{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
+            <div className={shellNavSectionLabelClass()}>Configuração</div>
+            {NAV_CONFIG.map((item) => {
+              const Icon = item.icon;
+              const active = isActive(item.href);
+              return (
+                <Link key={item.href} href={item.href} className={shellNavLinkClass(active)}>
+                  <Icon className="size-4 shrink-0 opacity-80" />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        )}
       </aside>
 
       <main className="flex-1 flex flex-col overflow-hidden min-w-0">
@@ -141,11 +151,14 @@ export function AppShell({
   tenant,
   userEmail,
   userName,
+  rtc2027Only = false,
   children,
 }: {
   tenant?: TenantDto;
   userEmail?: string;
   userName?: string;
+  /** Login exclusivo da Conversão RTC 2027: o menu mostra só essa página. */
+  rtc2027Only?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -154,7 +167,12 @@ export function AppShell({
         <div className="flex h-dvh w-full items-center justify-center bg-background text-muted-foreground" />
       }
     >
-      <AppShellInner tenant={tenant} userEmail={userEmail} userName={userName}>
+      <AppShellInner
+        tenant={tenant}
+        userEmail={userEmail}
+        userName={userName}
+        rtc2027Only={rtc2027Only}
+      >
         {children}
       </AppShellInner>
     </Suspense>

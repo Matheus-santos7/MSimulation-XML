@@ -41,7 +41,7 @@ export function authSessionResponse(
     name: string | null;
     tenantId: string | null;
     totpEnabledAt?: Date | null;
-    role?: "ADMIN" | "MEMBER";
+    role?: "ADMIN" | "MEMBER" | "RTC_2027";
     emailVerifiedAt?: Date | null;
   },
   tenant: Tenant | null,

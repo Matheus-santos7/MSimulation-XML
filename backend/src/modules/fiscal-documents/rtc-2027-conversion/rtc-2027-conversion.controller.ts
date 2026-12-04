@@ -2,7 +2,7 @@ import { Controller, Get, Inject, Param, Post, Query, Req, Res } from "@nestjs/c
 import { ApiTags } from "@nestjs/swagger";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { strictRouteRateLimit } from "../../../lib/http/rate-limit.js";
-import { ProtectedApi } from "../../../nest/api-access.decorators.js";
+import { ProtectedApi, Rtc2027Scope } from "../../../nest/api-access.decorators.js";
 import { TenantId, UserId } from "../../../nest/auth/request-params.js";
 import { SkipDbContext } from "../../../nest/db/db-context.interceptor.js";
 import { sendFile } from "../../../nest/http/file-download.js";
@@ -37,6 +37,7 @@ const XML_CONTENT_TYPE = "application/xml; charset=utf-8";
 @Controller("rtc-2027/conversions")
 @ApiTags("rtc-2027")
 @ProtectedApi()
+@Rtc2027Scope()
 export class Rtc2027ConversionController {
   constructor(
     @Inject(Rtc2027ConversionService) private readonly service: Rtc2027ConversionService,

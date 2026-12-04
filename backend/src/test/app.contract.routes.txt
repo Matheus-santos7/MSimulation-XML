@@ -42,6 +42,7 @@ GET /api/products/spreadsheet/export
 GET /api/products/spreadsheet/template
 GET /api/rtc-2027/conversions
 GET /api/rtc-2027/conversions/:id/documents/:documentId/xml
+GET /api/rtc-2027/conversions/export
 GET /api/tax-rules
 GET /api/tax-rules/catalog
 GET /api/tenants

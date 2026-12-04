@@ -3,18 +3,29 @@
 import { revalidatePath } from "next/cache";
 import {
   RTC_2027_MAX_BATCH_SIZE,
+  RTC_2027_MAX_CLIENT_NAME,
   RTC_2027_MIN_BATCH_SIZE,
   RTC_2027_MAX_FILE_BYTES,
   uploadRtc2027Conversion,
 } from "@/lib/fiscal-api";
 
-export type Rtc2027UploadState = { error?: string; details?: string[]; success?: boolean };
+export type Rtc2027UploadState = {
+  error?: string;
+  details?: string[];
+  success?: boolean;
+  /** Cliente do último envio: a tela abre a linha do tempo dele. */
+  clientName?: string;
+};
 
 /** Pré-checagem só para dar resposta rápida; a barreira de segurança real fica no backend. */
 export async function converterRtc2027Action(
   _prev: Rtc2027UploadState,
   formData: FormData,
 ): Promise<Rtc2027UploadState> {
+  const clientName = String(formData.get("clientName") ?? "").trim();
+  if (!clientName || clientName.length > RTC_2027_MAX_CLIENT_NAME) {
+    return { error: `Informe o nome do cliente (até ${RTC_2027_MAX_CLIENT_NAME} caracteres)` };
+  }
   const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   if (files.length < RTC_2027_MIN_BATCH_SIZE || files.length > RTC_2027_MAX_BATCH_SIZE) {
     return {
@@ -33,11 +44,11 @@ export async function converterRtc2027Action(
   }
 
   try {
-    const result = await uploadRtc2027Conversion(files);
-    if (!result.ok) return { error: result.error, details: result.details };
+    const result = await uploadRtc2027Conversion(files, clientName);
+    if (!result.ok) return { error: result.error, details: result.details, clientName };
     revalidatePath("/conversao-rtc-2027");
 
-    return { success: true };
+    return { success: true, clientName };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Erro ao converter os XMLs" };
   }

@@ -7,6 +7,11 @@ export const MIN_BATCH_SIZE = 4;
 export const MAX_BATCH_SIZE = 6;
 const HTTP_BAD_REQUEST = 400;
 const MAX_FILE_NAME = 100;
+/** Nome do cliente dono do cenário (coluna `client_name`, VarChar 120). */
+export const MAX_CLIENT_NAME = 120;
+/** Campo de texto do multipart; teto em bytes cobre 120 caracteres UTF-8. */
+const CLIENT_NAME_FIELD = "clientName";
+const MAX_CLIENT_NAME_BYTES = MAX_CLIENT_NAME * 4;
 
 export type UploadedXml = { fileName: string; bytes: Buffer };
 
@@ -31,20 +36,30 @@ export function sanitizeXmlFileName(raw: string, index: number): string {
  */
 export async function resolveRtc2027Upload(
   req: FastifyRequest,
-): Promise<{ ok: true; files: UploadedXml[] } | UploadFailure> {
+): Promise<{ ok: true; files: UploadedXml[]; clientName: string } | UploadFailure> {
   const contentType = req.headers["content-type"] ?? "";
   if (!contentType.includes("multipart/form-data")) {
     return fail("Envie os XMLs como multipart/form-data (campo files)");
   }
 
   const files: UploadedXml[] = [];
+  let clientName = "";
   try {
     const parts = req.parts({
-      // Só os arquivos do lote: sem campos de texto e sem partes extras lidas e descartadas.
-      limits: { files: MAX_BATCH_SIZE, fileSize: MAX_XML_BYTES, parts: MAX_BATCH_SIZE, fields: 0 },
+      // Só os arquivos do lote e o nome do cliente: nenhuma parte extra é lida.
+      limits: {
+        files: MAX_BATCH_SIZE,
+        fileSize: MAX_XML_BYTES,
+        fields: 1,
+        fieldSize: MAX_CLIENT_NAME_BYTES,
+        parts: MAX_BATCH_SIZE + 1,
+      },
     });
     for await (const part of parts) {
-      if (part.type !== "file") continue;
+      if (part.type !== "file") {
+        if (part.fieldname === CLIENT_NAME_FIELD) clientName = String(part.value ?? "").trim();
+        continue;
+      }
       if (part.fieldname !== "files") {
         await part.toBuffer();
         continue;
@@ -67,5 +82,9 @@ export async function resolveRtc2027Upload(
     );
   }
 
-  return { ok: true, files };
+  if (!clientName || clientName.length > MAX_CLIENT_NAME) {
+    return fail(`Informe o nome do cliente (até ${MAX_CLIENT_NAME} caracteres)`);
+  }
+
+  return { ok: true, files, clientName };
 }

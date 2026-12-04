@@ -78,7 +78,7 @@ const MESSAGES = {
 type UserRow = {
   tokenVersion: number;
   tenantId: string | null;
-  role: "ADMIN" | "MEMBER";
+  role: "ADMIN" | "MEMBER" | "RTC_2027";
   emailVerifiedAt: Date | null;
 };
 
@@ -855,9 +855,13 @@ describe("contrato HTTP — documentos fiscais", () => {
   }
 });
 
-/** Corpo multipart com vários arquivos no campo `files`. */
-function multipartFiles(files: { fileName: string; content: string }[]) {
+/** Corpo multipart com vários arquivos no campo `files` e, se houver, o `clientName`. */
+function multipartFiles(files: { fileName: string; content: string }[], clientName?: string) {
   const boundary = "----contract-boundary";
+  const nameParts =
+    clientName === undefined
+      ? []
+      : [`--${boundary}`, 'Content-Disposition: form-data; name="clientName"', "", clientName];
   const parts = files.flatMap((file) => [
     `--${boundary}`,
     `Content-Disposition: form-data; name="files"; filename="${file.fileName}"`,
@@ -865,7 +869,7 @@ function multipartFiles(files: { fileName: string; content: string }[]) {
     "",
     file.content,
   ]);
-  const payload = [...parts, `--${boundary}--`, ""].join("\r\n");
+  const payload = [...nameParts, ...parts, `--${boundary}--`, ""].join("\r\n");
 
   return { payload, headers: { "content-type": `multipart/form-data; boundary=${boundary}` } };
 }
@@ -888,8 +892,8 @@ describe("contrato HTTP — conversão RTC 2027 (MEMBER)", () => {
   });
   afterAll(() => app.close());
 
-  async function upload(files: { fileName: string; content: string }[]) {
-    const body = multipartFiles(files);
+  async function upload(files: { fileName: string; content: string }[], clientName = "Cliente X") {
+    const body = multipartFiles(files, clientName);
 
     return app.inject({
       method: "POST",
@@ -953,6 +957,27 @@ describe("contrato HTTP — conversão RTC 2027 (MEMBER)", () => {
     assert.deepEqual(res.json(), { error: "Envie de 4 a 6 XMLs de até 500 KB cada" });
   });
 
+  it("POST recusa lote sem o nome do cliente", async () => {
+    const res = await upload(vendas(4), "  ");
+
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(res.json(), { error: "Informe o nome do cliente (até 120 caracteres)" });
+  });
+
+  it("GET export sem lotes do cliente devolve 404", async () => {
+    const res = await app.inject({ method: "GET", url: `${ROUTE}/export?client=Ninguem`, headers });
+
+    assert.equal(res.statusCode, 404);
+    assert.deepEqual(res.json(), { error: "Nenhum lote convertido para este cliente" });
+  });
+
+  it("GET export sem cliente devolve 400 Zod", async () => {
+    const res = await app.inject({ method: "GET", url: `${ROUTE}/export`, headers });
+
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(Object.keys(res.json()).sort(), ["details", "error"]);
+  });
+
   it("POST recusa XML com entidade externa (XXE) antes de converter", async () => {
     const xxe = `<?xml version="1.0"?><!DOCTYPE x [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><x>&xxe;</x>`;
     const res = await upload([...vendas(3), { fileName: "ataque.xml", content: xxe }]);
@@ -972,6 +997,32 @@ describe("contrato HTTP — conversão RTC 2027 (MEMBER)", () => {
     assert.equal(body.error, "Lote bloqueado — nenhuma alteração foi feita");
     assert.ok(body.details.includes("Nota de Remessa AUSENTE."));
   });
+});
+
+describe("contrato HTTP — login exclusivo RTC 2027", () => {
+  let app: FastifyInstance;
+  let headers: Record<string, string>;
+
+  beforeAll(async () => {
+    app = await startApp({ user: { role: "RTC_2027" } });
+    headers = bearer(accessToken(app));
+  });
+  afterAll(() => app.close());
+
+  it("GET da conversão RTC 2027 passa", async () => {
+    const res = await app.inject({ method: "GET", url: "/api/rtc-2027/conversions", headers });
+
+    assert.equal(res.statusCode, 200);
+  });
+
+  for (const url of ["/api/nfes", "/api/users", "/api/timeline/steps"]) {
+    it(`GET ${url} devolve 403`, async () => {
+      const res = await app.inject({ method: "GET", url, headers });
+
+      assert.equal(res.statusCode, 403);
+      assert.deepEqual(res.json(), { error: "Este login acessa somente a Conversão RTC 2027" });
+    });
+  }
 });
 
 describe("contrato HTTP — pedidos (ADMIN)", () => {

@@ -18,6 +18,10 @@ import {
   rtc2027DocumentXmlQuerySchema,
   type Rtc2027DocumentXmlQueryDTO,
 } from "./dtos/rtc-2027-document-xml.query.dto.js";
+import {
+  rtc2027ExportQuerySchema,
+  type Rtc2027ExportQueryDTO,
+} from "./dtos/rtc-2027-export.query.dto.js";
 import { resolveRtc2027Upload } from "./rtc-2027-conversion-upload.js";
 import { Rtc2027ConversionService } from "./rtc-2027-conversion.service.js";
 
@@ -30,8 +34,9 @@ const XML_CONTENT_TYPE = "application/xml; charset=utf-8";
  *
  * | Método | Rota | Service |
  * |--------|------|---------|
- * | POST | `/rtc-2027/conversions` (multipart, 4 × `files`) | convert |
+ * | POST | `/rtc-2027/conversions` (multipart, 4 a 6 × `files` + `clientName`) | convert |
  * | GET | `/rtc-2027/conversions` | list |
+ * | GET | `/rtc-2027/conversions/export` (`?client=`) | exportClient (ZIP dos convertidos) |
  * | GET | `/rtc-2027/conversions/:id/documents/:documentId/xml` (`?version=`) | documentXml |
  */
 @Controller("rtc-2027/conversions")
@@ -55,12 +60,31 @@ export class Rtc2027ConversionController {
   ) {
     const upload = orUploadError(await resolveRtc2027Upload(request));
 
-    return this.service.convert(tenantId, userId, upload.files);
+    return this.service.convert(tenantId, userId, upload.files, upload.clientName);
   }
 
   @Get()
   list(@TenantId() tenantId: string) {
     return this.service.list(tenantId);
+  }
+
+  @Get("export")
+  async export(
+    @TenantId() tenantId: string,
+    @Query(new ZodValidationPipe(rtc2027ExportQuerySchema)) query: Rtc2027ExportQueryDTO,
+    @Res() reply: FastifyReply,
+  ) {
+    const file = orNotFound(
+      await this.service.exportClient(tenantId, query.client),
+      "Nenhum lote convertido para este cliente",
+    );
+
+    return sendFile(reply, {
+      content: file.zip,
+      contentType: "application/zip",
+      fileName: file.fileName,
+      headers: { "Cache-Control": "private, no-store" },
+    });
   }
 
   @Get(":id/documents/:documentId/xml")

@@ -18,13 +18,20 @@ import {
 } from "./rules/rtc-2027-converter.js";
 import { RTC_2027_CONVERSION_DEADLINE, RTC_2027_NT_VERSION } from "./rules/rtc-2027.constants.js";
 import { guardNfeXml, UnsafeXmlError, type GuardedXml } from "./rules/xml-guard.js";
+import { buildZip } from "./rules/zip.js";
 
 const HTTP_BAD_REQUEST = 400;
 const HTTP_GONE = 410;
 const HTTP_UNPROCESSABLE_ENTITY = 422;
 
 type DocumentRow = { id: string; tipo: string; chave: string; fileName: string; report: unknown };
-type ConversionRow = { id: string; createdAt: Date; ntVersion: string; documents: DocumentRow[] };
+type ConversionRow = {
+  id: string;
+  createdAt: Date;
+  ntVersion: string;
+  clientName: string | null;
+  documents: DocumentRow[];
+};
 type StoredReport = { campos: ReportField[]; log: string[]; avisos: string[] };
 
 /**
@@ -46,6 +53,7 @@ export class Rtc2027ConversionService {
     tenantId: string,
     userId: string,
     files: UploadedXml[],
+    clientName: string,
   ): Promise<Rtc2027ConversionResponseDTO> {
     if (Date.now() >= RTC_2027_CONVERSION_DEADLINE.getTime()) {
       throw new HttpError(HTTP_GONE, "Conversão RTC 2027 encerrada em 01/01/2027");
@@ -60,6 +68,7 @@ export class Rtc2027ConversionService {
         tenantId,
         createdBy: userId,
         ntVersion: RTC_2027_NT_VERSION,
+        clientName,
         documents: notes.map((n) => ({ ...n, originalXml: originals.get(n.fileName) ?? "" })),
       }),
     );
@@ -71,9 +80,61 @@ export class Rtc2027ConversionService {
     return (await this.repository.list(tenantId)).map(toResponse);
   }
 
+  /**
+   * ZIP com os XMLs convertidos dos lotes do cliente: uma pasta por lote (data e hora), um arquivo
+   * por documento. `null` quando o cliente não tem lote.
+   */
+  async exportClient(
+    tenantId: string,
+    clientName: string,
+  ): Promise<{ fileName: string; zip: Buffer } | null> {
+    const rows = await this.repository.listClientConvertedXml(tenantId, clientName);
+    if (rows.length === 0) return null;
+
+    const entries = rows.flatMap((row) => {
+      const folder = `${lotLabel(row.createdAt)}_${row.id.slice(0, 8)}`;
+
+      return row.documents.map((d) => ({
+        name: `${folder}/${slug(d.tipo)}_${d.fileName}`,
+        content: d.convertedXml,
+      }));
+    });
+
+    return { fileName: `rtc2027-${slug(clientName) || "cliente"}.zip`, zip: buildZip(entries) };
+  }
+
   documentXml(tenantId: string, conversionId: string, documentId: string, version: XmlVersion) {
     return this.repository.getDocumentXml(tenantId, conversionId, documentId, version);
   }
+}
+
+/** `2026-12-04_1430`, no horário de Brasília (o lote é identificado assim na tela). */
+function lotLabel(date: Date): string {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Sao_Paulo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(date)
+      .map((x) => [x.type, x.value]),
+  );
+
+  return `${p.year}-${p.month}-${p.day}_${p.hour}${p.minute}`;
+}
+
+/** Nome seguro para arquivo e `Content-Disposition`: sem acento, só `[\w-]`. */
+function slug(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\w-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
 }
 
 /** Passa todos os arquivos pela barreira e junta os motivos, para o usuário corrigir de uma vez. */
@@ -129,6 +190,7 @@ function toResponse(row: ConversionRow): Rtc2027ConversionResponseDTO {
     id: row.id,
     createdAt: row.createdAt.toISOString(),
     ntVersion: row.ntVersion,
+    clientName: row.clientName,
     documents: [...row.documents].sort((a, b) => order(a.tipo) - order(b.tipo)).map(toDocument),
   };
 }

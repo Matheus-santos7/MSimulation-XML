@@ -7,6 +7,7 @@ export type NewRtc2027Conversion = {
   tenantId: string;
   createdBy: string;
   ntVersion: string;
+  clientName: string;
   documents: (ConvertedNote & { originalXml: string })[];
 };
 
@@ -25,6 +26,7 @@ const CONVERSION_SUMMARY = {
   id: true,
   createdAt: true,
   ntVersion: true,
+  clientName: true,
   documents: { select: DOCUMENT_SUMMARY },
 } as const;
 
@@ -43,6 +45,7 @@ export class Rtc2027ConversionRepository {
         tenantId: data.tenantId,
         createdBy: data.createdBy,
         ntVersion: data.ntVersion,
+        clientName: data.clientName,
         documents: {
           create: data.documents.map((d) => ({
             tenantId: data.tenantId,
@@ -66,6 +69,20 @@ export class Rtc2027ConversionRepository {
       // shortcut: últimos 100 lotes sem paginação; a feature encerra em 01/01/2027 (~90 lotes por tenant).
       take: MAX_LIST,
       select: CONVERSION_SUMMARY,
+    });
+  }
+
+  /** XMLs convertidos dos últimos lotes de um cliente, para o ZIP (lê o XML, ao contrário da lista). */
+  async listClientConvertedXml(tenantId: string, clientName: string) {
+    return this.db.rtc2027Conversion.findMany({
+      where: { tenantId, clientName },
+      orderBy: { createdAt: "asc" },
+      take: MAX_LIST,
+      select: {
+        id: true,
+        createdAt: true,
+        documents: { select: { tipo: true, fileName: true, convertedXml: true } },
+      },
     });
   }
 

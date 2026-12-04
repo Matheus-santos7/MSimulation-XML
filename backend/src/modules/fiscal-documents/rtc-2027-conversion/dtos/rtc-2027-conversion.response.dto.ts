@@ -18,5 +18,7 @@ export type Rtc2027ConversionResponseDTO = {
   id: string;
   createdAt: string;
   ntVersion: string;
+  /** Nulo nos lotes enviados antes do campo existir. */
+  clientName: string | null;
   documents: Rtc2027ConversionDocumentResponseDTO[];
 };

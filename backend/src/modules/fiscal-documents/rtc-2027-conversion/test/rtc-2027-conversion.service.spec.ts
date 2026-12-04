@@ -35,6 +35,7 @@ async function httpError(promise: Promise<unknown>): Promise<HttpError> {
 
 describe("Rtc2027ConversionService", () => {
   let insert: ReturnType<typeof vi.fn>;
+  let listClientConvertedXml: ReturnType<typeof vi.fn>;
   let service: Rtc2027ConversionService;
   let saved: NewRtc2027Conversion | undefined;
   let tenantInContext: string | undefined;
@@ -51,6 +52,7 @@ describe("Rtc2027ConversionService", () => {
         id: "conv-1",
         createdAt: new Date("2026-12-01T15:00:00Z"),
         ntVersion: data.ntVersion,
+        clientName: data.clientName,
         // Ordem do banco não é garantida: o service ordena pela cadeia.
         documents: [...data.documents].reverse().map((d, i) => ({
           id: `doc-${i}`,
@@ -61,8 +63,9 @@ describe("Rtc2027ConversionService", () => {
         })),
       };
     });
+    listClientConvertedXml = vi.fn(async () => []);
     service = new Rtc2027ConversionService(
-      { insert } as unknown as Rtc2027ConversionRepository,
+      { insert, listClientConvertedXml } as unknown as Rtc2027ConversionRepository,
       fakePrisma,
     );
   });
@@ -72,10 +75,12 @@ describe("Rtc2027ConversionService", () => {
   });
 
   it("should convert, save original and converted XML in the tenant context and return the chain in order", async () => {
-    const result = await service.convert("tenant-01", "user-01", upload());
+    const result = await service.convert("tenant-01", "user-01", upload(), "Cliente Ação");
 
     assert.equal(tenantInContext, "tenant-01");
     assert.equal(saved?.createdBy, "user-01");
+    assert.equal(saved?.clientName, "Cliente Ação");
+    assert.equal(result.clientName, "Cliente Ação");
     assert.deepEqual(
       result.documents.map((d) => d.tipo),
       ["Remessa", "Retorno", "Venda", "Devolução"],
@@ -95,7 +100,7 @@ describe("Rtc2027ConversionService", () => {
   it("should refuse uploads from 01/01/2027 with 410 without touching the database", async () => {
     vi.setSystemTime(new Date("2027-01-01T00:00:00-03:00"));
 
-    const err = await httpError(service.convert("tenant-01", "user-01", upload()));
+    const err = await httpError(service.convert("tenant-01", "user-01", upload(), "Cliente Ação"));
 
     assert.equal(err.status, 410);
     assert.equal(err.message, "Conversão RTC 2027 encerrada em 01/01/2027");
@@ -107,7 +112,7 @@ describe("Rtc2027ConversionService", () => {
     files[0] = { fileName: "a.xml", bytes: Buffer.from("<!DOCTYPE x><x/>") };
     files[1] = { fileName: "b.xml", bytes: Buffer.from("<html/>") };
 
-    const err = await httpError(service.convert("tenant-01", "user-01", files));
+    const err = await httpError(service.convert("tenant-01", "user-01", files, "Cliente Ação"));
 
     assert.equal(err.status, 400);
     assert.deepEqual(err.body?.details, [
@@ -120,10 +125,35 @@ describe("Rtc2027ConversionService", () => {
   it("should block an inconsistent batch with 422 and save nothing", async () => {
     const files = upload().map((f) => ({ ...f, bytes: upload()[1].bytes }));
 
-    const err = await httpError(service.convert("tenant-01", "user-01", files));
+    const err = await httpError(service.convert("tenant-01", "user-01", files, "Cliente Ação"));
 
     assert.equal(err.status, 422);
     assert.ok((err.body?.details as string[]).includes("Nota de Remessa AUSENTE."));
     assert.equal(insert.mock.calls.length, 0);
+  });
+
+  it("should zip the converted XML of the client, one folder per batch", async () => {
+    listClientConvertedXml.mockResolvedValue([
+      {
+        id: "8f2c1a77-0000-0000-0000-000000000000",
+        createdAt: new Date("2026-12-01T15:00:00Z"),
+        documents: [
+          { tipo: "Venda", fileName: "venda.xml", convertedXml: "<venda/>" },
+          { tipo: "CT-e Venda", fileName: "cte.xml", convertedXml: "<cte/>" },
+        ],
+      },
+    ]);
+
+    const result = await service.exportClient("tenant-01", "Cliente Ação");
+
+    assert.deepEqual(listClientConvertedXml.mock.calls[0], ["tenant-01", "Cliente Ação"]);
+    assert.equal(result?.fileName, "rtc2027-Cliente-Acao.zip");
+    // Nomes ficam sem compressão no ZIP; 15:00Z é 12:00 em Brasília.
+    assert.ok(result?.zip.includes("2026-12-01_1200_8f2c1a77/Venda_venda.xml"));
+    assert.ok(result?.zip.includes("2026-12-01_1200_8f2c1a77/CT-e-Venda_cte.xml"));
+  });
+
+  it("should return null when the client has no batch", async () => {
+    assert.equal(await service.exportClient("tenant-01", "Ninguém"), null);
   });
 });

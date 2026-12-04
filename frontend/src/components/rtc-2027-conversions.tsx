@@ -1,15 +1,25 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useMemo, useState, useTransition } from "react";
+import { AlertTriangle, Download } from "lucide-react";
+import { toast } from "sonner";
 import {
   converterRtc2027Action,
   type Rtc2027UploadState,
 } from "@/app/(app)/conversao-rtc-2027/actions";
 import { XmlLinkPair } from "@/components/fiscal-xml-actions";
 import { Button } from "@/components/ui/button";
-import type { Rtc2027ConversionDto } from "@/lib/fiscal-api";
+import {
+  RTC_2027_MAX_CLIENT_NAME,
+  rtc2027ExportPath,
+  type Rtc2027ConversionDto,
+  type Rtc2027DocumentDto,
+} from "@/lib/fiscal-api";
 import { rtc2027XmlHref } from "@/lib/fiscal-xml-routes";
+import { downloadFromApi } from "@/lib/http/authenticated-fetch";
+import { panelSurfaceClass } from "@/lib/ui/shell-styles";
 import { toUserFacingError } from "@/lib/user-facing-error";
+import { cn } from "@/lib/utils";
 
 type Props = {
   conversions: Rtc2027ConversionDto[];
@@ -17,128 +27,293 @@ type Props = {
   uploadOpen: boolean;
 };
 
+/** Lotes enviados antes do campo "Cliente" existir. */
+const NO_CLIENT = "";
+
 const dateTime = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
+
+const fieldClass =
+  "h-9 w-full rounded-md border border-border bg-background px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export function Rtc2027Conversions({ conversions, uploadOpen }: Props) {
   const [state, action, pending] = useActionState<Rtc2027UploadState, FormData>(
     converterRtc2027Action,
     {},
   );
+  const clients = useMemo(() => clientsOf(conversions), [conversions]);
+  const [selected, setSelected] = useState(clients[0] ?? NO_CLIENT);
+
+  // Depois do envio, a linha do tempo abre no cliente que acabou de receber o lote (ajuste de
+  // estado durante o render, sem efeito).
+  const [handled, setHandled] = useState(state);
+  if (state !== handled) {
+    setHandled(state);
+    if (state.success && state.clientName) setSelected(state.clientName);
+  }
+
+  const visible = conversions.filter((c) => (c.clientName ?? NO_CLIENT) === selected);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <>
       {uploadOpen && (
-        <form action={action} className="space-y-2 border-b border-border/70 px-4 py-3">
-          <p className="text-xs text-muted-foreground">
-            Envie os 4 XMLs de NF-e do cenário (Remessa, Retorno, Venda e Devolução) e, se houver,
-            o CT-e da Remessa e o da Venda. O XML convertido mantém a assinatura original, que
-            deixa de ser válida: use só para teste.
-          </p>
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              type="file"
-              name="files"
-              multiple
-              accept=".xml,application/xml,text/xml"
-              aria-label="XMLs do cenário"
-              className="block text-sm text-muted-foreground file:mr-3 file:rounded file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-foreground"
-            />
-            <Button type="submit" size="sm" disabled={pending}>
-              {pending ? "Convertendo…" : "Converter para RTC 2027"}
-            </Button>
-          </div>
-          {state.error && (
-            <div role="alert" className="text-sm text-destructive">
-              <p>{toUserFacingError(state.error)}</p>
-              {state.details && state.details.length > 0 && (
-                <ul className="mt-1 list-disc pl-5 text-xs">
-                  {state.details.map((detail) => (
-                    <li key={detail}>{detail}</li>
-                  ))}
-                </ul>
-              )}
+        <section className={cn(panelSurfaceClass(), "p-5")}>
+          <form action={action} className="space-y-4">
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] md:items-end">
+              <div className="space-y-1.5">
+                <label htmlFor="rtc-client" className="text-sm font-medium">
+                  Cliente
+                </label>
+                <input
+                  id="rtc-client"
+                  name="clientName"
+                  required
+                  maxLength={RTC_2027_MAX_CLIENT_NAME}
+                  list="rtc-clients"
+                  autoComplete="off"
+                  defaultValue={state.clientName}
+                  className={fieldClass}
+                />
+                <datalist id="rtc-clients">
+                  {clients
+                    .filter((c) => c !== NO_CLIENT)
+                    .map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                </datalist>
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="rtc-files" className="text-sm font-medium">
+                  XMLs do cenário
+                </label>
+                <input
+                  id="rtc-files"
+                  type="file"
+                  name="files"
+                  multiple
+                  required
+                  accept=".xml,application/xml,text/xml"
+                  className="block w-full text-sm text-muted-foreground file:mr-3 file:h-9 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:text-sm file:text-foreground"
+                />
+              </div>
+              <Button type="submit" disabled={pending} className="h-9">
+                {pending ? "Convertendo…" : "Converter"}
+              </Button>
             </div>
-          )}
-          {state.success && (
-            <p className="text-sm text-success">Lote convertido. Os XMLs estão na lista abaixo.</p>
-          )}
-        </form>
+            <p className="text-xs text-muted-foreground">
+              4 NF-e (Remessa, Retorno, Venda e Devolução) e, se houver, o CT-e da Remessa e o da
+              Venda. A assinatura original deixa de valer no XML convertido: use só para teste.
+            </p>
+            {state.error && (
+              <div role="alert" className="space-y-1 text-sm text-destructive">
+                <p>{toUserFacingError(state.error)}</p>
+                {state.details && state.details.length > 0 && (
+                  <ul className="list-disc pl-5 text-xs">
+                    {state.details.map((detail) => (
+                      <li key={detail}>{detail}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+            {state.success && (
+              <p role="status" className="text-sm text-success">
+                Lote de {state.clientName} convertido
+              </p>
+            )}
+          </form>
+        </section>
       )}
 
-      {conversions.length === 0 ? (
-        <p className="p-4 text-sm text-muted-foreground">Nenhum lote convertido ainda.</p>
-      ) : (
-        <ul className="min-h-0 flex-1 divide-y divide-border/60 overflow-y-auto">
-          {conversions.map((conversion) => (
-            <li key={conversion.id} className="space-y-2 px-4 py-3">
-              <p className="text-xs text-muted-foreground">
-                {dateTime.format(new Date(conversion.createdAt))} · {conversion.ntVersion}
-              </p>
-              <ol className="flex flex-wrap items-start gap-2">
-                {conversion.documents.map((doc, index) => (
-                  <li key={doc.id} className="flex items-start gap-2">
-                    {index > 0 && (
-                      <span aria-hidden className="pt-1 text-muted-foreground">
-                        →
-                      </span>
-                    )}
-                    <details className="rounded-md border border-border bg-background px-2 py-1">
-                      <summary className="cursor-pointer text-sm font-medium">
-                        {doc.tipo}
-                        <span className="ml-2 font-mono text-[11px] text-muted-foreground">
-                          …{doc.chave.slice(-8)}
-                        </span>
-                        {doc.avisos.length > 0 && (
-                          <span className="ml-2 text-[11px] text-amber-600">
-                            {doc.avisos.length} aviso(s)
-                          </span>
-                        )}
-                      </summary>
-                      <div className="mt-2 space-y-2 text-xs">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-muted-foreground">Original</span>
-                          <XmlLinkPair
-                            label={`Original ${doc.tipo}`}
-                            hrefs={rtc2027XmlHref(conversion.id, doc.id, "original")}
-                            compact
-                          />
-                          <span className="text-muted-foreground">Convertido</span>
-                          <XmlLinkPair
-                            label={`RTC 2027 ${doc.tipo}`}
-                            hrefs={rtc2027XmlHref(conversion.id, doc.id, "converted")}
-                            compact
-                          />
-                        </div>
-                        <table className="w-full border-collapse">
-                          <thead>
-                            <tr className="text-left text-muted-foreground">
-                              <th className="pr-3 font-medium">Campo</th>
-                              <th className="pr-3 font-medium">Antes</th>
-                              <th className="font-medium">Depois</th>
-                            </tr>
-                          </thead>
-                          <tbody className="font-mono">
-                            {doc.campos.map((campo) => (
-                              <tr key={campo.campo}>
-                                <td className="pr-3">{campo.campo}</td>
-                                <td className="pr-3">{campo.antes}</td>
-                                <td>{campo.depois}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                        {doc.avisos.length > 0 && (
-                          <ul className="list-disc pl-4 text-amber-600">
-                            {doc.avisos.map((aviso) => (
-                              <li key={aviso}>{aviso}</li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                    </details>
-                  </li>
-                ))}
-              </ol>
+      <section className={cn(panelSurfaceClass(), "flex flex-col")}>
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
+          <div className="flex items-center gap-3">
+            <label htmlFor="rtc-client-filter" className="text-sm font-medium">
+              Cenários de
+            </label>
+            <select
+              id="rtc-client-filter"
+              value={selected}
+              onChange={(e) => setSelected(e.target.value)}
+              disabled={clients.length === 0}
+              className={cn(fieldClass, "w-64")}
+            >
+              {clients.length === 0 && <option value={NO_CLIENT}>Nenhum cliente</option>}
+              {clients.map((c) => (
+                <option key={c} value={c}>
+                  {c === NO_CLIENT ? "Sem cliente (lotes antigos)" : c}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {visible.length} {visible.length === 1 ? "lote" : "lotes"}
+            </span>
+          </div>
+          {selected !== NO_CLIENT && visible.length > 0 && <DownloadAll clientName={selected} />}
+        </header>
+
+        {visible.length === 0 ? (
+          <p className="px-5 py-8 text-sm text-muted-foreground">Nenhum lote convertido ainda</p>
+        ) : (
+          <ol className="divide-y divide-border">
+            {visible.map((conversion) => (
+              <ConversionRow key={conversion.id} conversion={conversion} />
+            ))}
+          </ol>
+        )}
+      </section>
+    </>
+  );
+}
+
+/** Clientes do mais recente para o mais antigo (a lista já vem por data, decrescente). */
+function clientsOf(conversions: Rtc2027ConversionDto[]): string[] {
+  return [...new Set(conversions.map((c) => c.clientName ?? NO_CLIENT))];
+}
+
+function DownloadAll({ clientName }: { clientName: string }) {
+  const [pending, startTransition] = useTransition();
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={pending}
+      onClick={() =>
+        startTransition(async () => {
+          try {
+            await downloadFromApi(rtc2027ExportPath(clientName), `rtc2027-${clientName}.zip`);
+          } catch (e) {
+            toast.error(
+              toUserFacingError(e instanceof Error ? e.message : undefined, {
+                fallback: "Não foi possível baixar os XMLs. Tente novamente.",
+              }),
+            );
+          }
+        })
+      }
+    >
+      <Download className="mr-1.5 size-4" />
+      {pending ? "Preparando…" : "Baixar todos os convertidos"}
+    </Button>
+  );
+}
+
+function ConversionRow({ conversion }: { conversion: Rtc2027ConversionDto }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const open = conversion.documents.find((d) => d.id === openId);
+
+  return (
+    <li className="space-y-3 px-5 py-4">
+      <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+        <span className="font-medium tabular-nums">
+          {dateTime.format(new Date(conversion.createdAt))}
+        </span>
+        <span className="text-xs text-muted-foreground">{conversion.ntVersion}</span>
+      </p>
+
+      <ol className="flex flex-wrap items-center gap-y-2" aria-label="Cadeia do cenário">
+        {conversion.documents.map((doc, index) => (
+          <li key={doc.id} className="flex items-center">
+            {index > 0 && <span aria-hidden className="mx-1.5 h-px w-4 bg-border" />}
+            <button
+              type="button"
+              aria-expanded={doc.id === openId}
+              onClick={() => setOpenId(doc.id === openId ? null : doc.id)}
+              className={cn(
+                "flex h-8 items-center gap-2 rounded-md border px-3 text-sm transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                doc.id === openId
+                  ? "border-accent bg-muted text-foreground"
+                  : "border-border bg-background text-foreground hover:bg-muted",
+              )}
+            >
+              {doc.tipo}
+              <span className="font-mono text-xs text-muted-foreground">{doc.chave.slice(-6)}</span>
+              {doc.avisos.length > 0 && (
+                <AlertTriangle
+                  className="size-3.5 text-warning"
+                  aria-label={`${doc.avisos.length} aviso(s)`}
+                />
+              )}
+            </button>
+          </li>
+        ))}
+      </ol>
+
+      {open && <DocumentDetail conversionId={conversion.id} doc={open} />}
+    </li>
+  );
+}
+
+function DocumentDetail({ conversionId, doc }: { conversionId: string; doc: Rtc2027DocumentDto }) {
+  return (
+    <div className="space-y-3 rounded-lg border border-border bg-background p-4">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+        <span className="font-medium">{doc.tipo}</span>
+        <span className="font-mono text-xs text-muted-foreground">{doc.chave}</span>
+        <span className="flex items-center gap-2 text-muted-foreground">
+          Original
+          <XmlLinkPair
+            label={`Original ${doc.tipo}`}
+            hrefs={rtc2027XmlHref(conversionId, doc.id, "original")}
+            compact
+          />
+        </span>
+        <span className="flex items-center gap-2 text-muted-foreground">
+          Convertido
+          <XmlLinkPair
+            label={`RTC 2027 ${doc.tipo}`}
+            hrefs={rtc2027XmlHref(conversionId, doc.id, "converted")}
+            compact
+          />
+        </span>
+      </div>
+
+      <table className="w-full max-w-2xl border-collapse text-sm">
+        <thead>
+          <tr className="border-b border-border text-left text-xs text-muted-foreground">
+            <th className="py-1.5 pr-4 font-medium">Campo</th>
+            <th className="py-1.5 pr-4 text-right font-medium">Antes</th>
+            <th className="py-1.5 text-right font-medium">Depois</th>
+          </tr>
+        </thead>
+        <tbody>
+          {doc.campos.map((campo) => {
+            const changed = campo.antes !== campo.depois;
+
+            return (
+              <tr key={campo.campo} className="border-b border-border/60 last:border-0">
+                <td className="py-1.5 pr-4">{campo.campo}</td>
+                <td className="py-1.5 pr-4 text-right font-mono tabular-nums text-muted-foreground">
+                  {campo.antes}
+                </td>
+                <td
+                  className={cn(
+                    "py-1.5 text-right font-mono tabular-nums",
+                    changed ? "font-medium text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  {changed && (
+                    <span
+                      aria-label="alterado"
+                      className="mr-2 inline-block size-1.5 rounded-full bg-accent align-middle"
+                    />
+                  )}
+                  {campo.depois}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      {doc.avisos.length > 0 && (
+        <ul className="space-y-1 text-sm text-warning">
+          {doc.avisos.map((aviso) => (
+            <li key={aviso} className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              {aviso}
             </li>
           ))}
         </ul>

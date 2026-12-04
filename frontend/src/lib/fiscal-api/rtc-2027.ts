@@ -7,6 +7,8 @@ export const RTC_2027_DEADLINE = new Date("2027-01-01T00:00:00-03:00");
 export const RTC_2027_MIN_BATCH_SIZE = 4;
 export const RTC_2027_MAX_BATCH_SIZE = 6;
 export const RTC_2027_MAX_FILE_BYTES = 500 * 1024;
+/** Igual à coluna `client_name` (VarChar 120). */
+export const RTC_2027_MAX_CLIENT_NAME = 120;
 
 /** Upload aberto até a virada de 2027 (o backend recusa com 410 depois). */
 export function isRtc2027UploadOpen(now: Date = new Date()): boolean {
@@ -29,6 +31,8 @@ export type Rtc2027ConversionDto = {
   id: string;
   createdAt: string;
   ntVersion: string;
+  /** Nulo nos lotes enviados antes do campo existir. */
+  clientName: string | null;
   documents: Rtc2027DocumentDto[];
 };
 
@@ -41,8 +45,12 @@ export async function listRtc2027Conversions(): Promise<Rtc2027ConversionDto[]> 
 }
 
 /** Envia o lote; 400/410/422 voltam com a mensagem e a lista de motivos do backend. */
-export async function uploadRtc2027Conversion(files: File[]): Promise<Rtc2027UploadResult> {
+export async function uploadRtc2027Conversion(
+  files: File[],
+  clientName: string,
+): Promise<Rtc2027UploadResult> {
   const body = new FormData();
+  body.append("clientName", clientName);
   for (const file of files) body.append("files", file);
 
   const res = await fetch(buildApiUrl("/api/rtc-2027/conversions"), {
@@ -65,4 +73,9 @@ export async function uploadRtc2027Conversion(files: File[]): Promise<Rtc2027Upl
     }),
     details,
   };
+}
+
+/** ZIP com os XMLs convertidos de todos os lotes do cliente. */
+export function rtc2027ExportPath(clientName: string): string {
+  return `/api/rtc-2027/conversions/export?client=${encodeURIComponent(clientName)}`;
 }

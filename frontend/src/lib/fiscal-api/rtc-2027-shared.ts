@@ -1,0 +1,20 @@
+// Sem imports de servidor: Client Components importam este arquivo direto (não pelo index).
+
+/** Conversão de XML de NF-e para o layout RTC 2027 (temporária, encerra em 01/01/2027). */
+export const RTC_2027_DEADLINE = new Date("2027-01-01T00:00:00-03:00");
+/** 4 NF-e obrigatórias + CT-e da Remessa e da Venda, opcionais. */
+export const RTC_2027_MIN_BATCH_SIZE = 4;
+export const RTC_2027_MAX_BATCH_SIZE = 6;
+export const RTC_2027_MAX_FILE_BYTES = 500 * 1024;
+/** Igual à coluna `client_name` (VarChar 120). */
+export const RTC_2027_MAX_CLIENT_NAME = 120;
+
+/** Upload aberto até a virada de 2027 (o backend recusa com 410 depois). */
+export function isRtc2027UploadOpen(now: Date = new Date()): boolean {
+  return now < RTC_2027_DEADLINE;
+}
+
+/** ZIP com os XMLs convertidos de todos os lotes do cliente. */
+export function rtc2027ExportPath(clientName: string): string {
+  return `/api/rtc-2027/conversions/export?client=${encodeURIComponent(clientName)}`;
+}

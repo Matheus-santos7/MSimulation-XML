@@ -9,12 +9,8 @@ import {
 } from "@/app/(app)/conversao-rtc-2027/actions";
 import { XmlLinkPair } from "@/components/fiscal-xml-actions";
 import { Button } from "@/components/ui/button";
-import {
-  RTC_2027_MAX_CLIENT_NAME,
-  rtc2027ExportPath,
-  type Rtc2027ConversionDto,
-  type Rtc2027DocumentDto,
-} from "@/lib/fiscal-api";
+import type { Rtc2027ConversionDto, Rtc2027DocumentDto } from "@/lib/fiscal-api";
+import { RTC_2027_MAX_CLIENT_NAME, rtc2027ExportPath } from "@/lib/fiscal-api/rtc-2027-shared";
 import { rtc2027XmlHref } from "@/lib/fiscal-xml-routes";
 import { downloadFromApi } from "@/lib/http/authenticated-fetch";
 import { panelSurfaceClass } from "@/lib/ui/shell-styles";

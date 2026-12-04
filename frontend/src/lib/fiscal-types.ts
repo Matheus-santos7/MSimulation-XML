@@ -99,7 +99,7 @@ export type UserDto = {
   tenantId: string;
   email: string;
   name?: string;
-  role?: "ADMIN" | "MEMBER";
+  role?: "ADMIN" | "MEMBER" | "RTC_2027";
   createdAt: string;
   updatedAt: string;
 };
@@ -108,6 +108,8 @@ export type UserInput = {
   email: string;
   name?: string;
   password: string;
+  /** Login comum ou exclusivo da Conversão RTC 2027. */
+  role?: "MEMBER" | "RTC_2027";
 };
 
 export type UserUpdateInput = {

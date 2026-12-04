@@ -34,6 +34,7 @@ export class MemberRepository {
           email: data.email,
           name: data.name ?? null,
           password: data.passwordHash,
+          role: data.role,
         },
       });
       return mapOrgUser(row);

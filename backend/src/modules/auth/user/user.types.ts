@@ -1,5 +1,5 @@
 /** Papel do utilizador dentro do tenant (após onboarding). */
-export type UserRole = "ADMIN" | "MEMBER";
+export type UserRole = "ADMIN" | "MEMBER" | "RTC_2027";
 
 /**
  * Utilizador autenticável persistido em `user`.

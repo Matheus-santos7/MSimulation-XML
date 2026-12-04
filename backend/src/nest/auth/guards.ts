@@ -1,4 +1,5 @@
 import { Inject, Injectable, type CanActivate, type ExecutionContext } from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
 import type { FastifyRequest } from "fastify";
 import type { PrismaClient } from "../../generated/prisma/client.js";
 import {
@@ -6,6 +7,7 @@ import {
   authenticateRequest,
   isAdmin,
   isEmailVerificationPending,
+  isRtc2027Only,
   isTenantMissing,
 } from "../../lib/auth/access-control.js";
 import { HttpError } from "../../lib/http/http-error.js";
@@ -67,6 +69,30 @@ export class AdminGuard implements CanActivate {
     if (!isAdmin(requestOf(context).user)) {
       throw new HttpError(HTTP_FORBIDDEN, ACCESS_MESSAGES.adminRequired);
     }
+
+    return true;
+  }
+}
+
+/** Marca controller ou rota liberada para o login exclusivo `RTC_2027` (`@Rtc2027Scope()`). */
+export const RTC_2027_SCOPE = "rtc2027Scope";
+
+/**
+ * O login `RTC_2027` só passa em rotas marcadas com `@Rtc2027Scope()`; os demais papéis passam
+ * sempre. Use depois do `JwtAuthGuard`.
+ */
+@Injectable()
+export class Rtc2027ScopeGuard implements CanActivate {
+  constructor(@Inject(Reflector) private readonly reflector: Reflector) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    if (!isRtc2027Only(requestOf(context).user)) return true;
+
+    const allowed = this.reflector.getAllAndOverride<boolean>(RTC_2027_SCOPE, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (!allowed) throw new HttpError(HTTP_FORBIDDEN, ACCESS_MESSAGES.rtc2027Only);
 
     return true;
   }

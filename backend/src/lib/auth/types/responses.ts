@@ -16,7 +16,7 @@ export type AuthUserResponse = {
   needsOnboarding: boolean;
   twoFactorEnabled: boolean;
   emailVerified: boolean;
-  role?: "ADMIN" | "MEMBER";
+  role?: "ADMIN" | "MEMBER" | "RTC_2027";
 };
 
 /** Sessão completa após login, registro, refresh ou onboarding. */

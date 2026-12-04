@@ -77,6 +77,8 @@ enum Marketplace {
 enum UserRole {
   ADMIN
   MEMBER
+  /// Login exclusivo da Conversão RTC 2027 (temporário, até 01/01/2027).
+  RTC_2027
 }
 
 /// Emitente / filial (multi-tenant) — dados alinhados ao bloco NF-e `<emit>`

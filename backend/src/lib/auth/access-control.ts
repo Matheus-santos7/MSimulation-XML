@@ -14,6 +14,7 @@ export const ACCESS_MESSAGES = {
   tenantRequired: "Cadastre uma empresa para continuar",
   emailNotVerified: "Confirme seu e-mail antes de continuar",
   adminRequired: "Apenas administradores podem executar esta ação",
+  rtc2027Only: "Este login acessa somente a Conversão RTC 2027",
 } as const;
 
 export type AuthenticatedUser = {
@@ -72,4 +73,9 @@ export function isEmailVerificationPending(user: AuthenticatedUser): boolean {
 
 export function isAdmin(user: AuthenticatedUser): boolean {
   return user.role === "ADMIN";
+}
+
+/** Login exclusivo da Conversão RTC 2027. */
+export function isRtc2027Only(user: AuthenticatedUser): boolean {
+  return user.role === "RTC_2027";
 }

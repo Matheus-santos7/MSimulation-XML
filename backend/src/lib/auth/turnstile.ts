@@ -22,7 +22,7 @@ export class CaptchaVerificationError extends Error {
  *
  * O IP do visitante não é enviado ao siteverify: o login/registro passa por
  * server actions do Next.js (BFF). O `request.ip` da API seria o IP de saída
- * da Vercel, não o navegador que resolveu o desafio — isso fazia a verificação
+ * do servidor do frontend, não o navegador que resolveu o desafio — isso fazia a verificação
  * falhar sistematicamente em produção.
  */
 export async function verifyTurnstileToken(token: string | undefined): Promise<void> {

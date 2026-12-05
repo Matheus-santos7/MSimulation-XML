@@ -92,10 +92,9 @@ tmp-*
 **/tmp-*
 
 # =============================================================================
-# Cloudflare / Vercel / deploy
+# Cloudflare / deploy
 # =============================================================================
 .wrangler/
-.vercel/
 
 # =============================================================================
 # SO e editores
@@ -133,7 +132,6 @@ Desktop.ini
 # Locks de skills instalados localmente
 **/.skill-lock.json
 **/.skill-lock.json.backup
-.vercel
 
 # Git worktrees (isolamento local de features)
 .worktrees/

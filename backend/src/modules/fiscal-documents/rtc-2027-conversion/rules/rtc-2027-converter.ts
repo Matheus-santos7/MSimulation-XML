@@ -31,6 +31,7 @@ import {
   type Doc,
   type DocumentType,
 } from "./rtc-2027-xml.js";
+import { redateBatch } from "./rtc-2027-rekey.js";
 import { carregarCte, converterCte, vincularCtes } from "./rtc-2027-cte-converter.js";
 import { CTE_NAMESPACE, NFE_NAMESPACE, type GuardedXml } from "./xml-guard.js";
 
@@ -654,15 +655,19 @@ function toConverted(n: Doc & { chave: string }): ConvertedNote {
 /**
  * Converte um lote já validado por `guardNfeXml`: as 4 NF-e da cadeia e, opcionais, o CT-e da
  * Remessa e o da Venda. Devolve na ordem de `DOCUMENT_TYPES`.
+ * Com `issuedAt`, a cadeia também é redatada (data de emissão e chave de acesso, ver
+ * `rtc-2027-rekey.ts`); sem ele, só as regras do manipulador Python (golden).
  * @throws {Rtc2027BatchBlockedError} Lote incompleto, com vínculo quebrado ou faltando campo obrigatório
  */
-export function convertRtc2027Batch(files: GuardedXml[]): ConvertedNote[] {
+export function convertRtc2027Batch(files: GuardedXml[], issuedAt?: Date): ConvertedNote[] {
   const isCte = (f: GuardedXml) => f.document.documentElement?.namespaceURI === CTE_NAMESPACE;
   const nf = validarLote(files.filter((f) => !isCte(f)).map(carregar));
   const ctes = vincularCtes(files.filter(isCte).map(carregarCte), {
     Remessa: nf.Remessa.chave,
     Venda: nf.Venda.chave,
   });
+
+  if (issuedAt) redateBatch([...Object.values(nf), ...ctes], issuedAt);
 
   for (const n of Object.values(nf)) {
     removerPisCofins(n);

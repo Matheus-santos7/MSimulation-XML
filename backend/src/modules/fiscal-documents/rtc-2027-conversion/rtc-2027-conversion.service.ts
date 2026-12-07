@@ -159,7 +159,7 @@ function guardAll(files: UploadedXml[]): GuardedXml[] {
 
 function convertBatch(guarded: GuardedXml[]) {
   try {
-    return convertRtc2027Batch(guarded);
+    return convertRtc2027Batch(guarded, new Date());
   } catch (err) {
     if (!(err instanceof Rtc2027BatchBlockedError)) throw err;
     throw new HttpError(HTTP_UNPROCESSABLE_ENTITY, err.message, {

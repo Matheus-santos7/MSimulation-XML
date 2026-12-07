@@ -90,10 +90,10 @@ describe("Rtc2027ConversionService", () => {
       venda.originalXml,
       readFileSync(new URL("./fixtures/input/venda.xml", import.meta.url), "utf-8"),
     );
-    assert.equal(
-      venda.convertedXml,
-      readFileSync(new URL("./fixtures/expected/venda.xml", import.meta.url), "utf-8"),
-    );
+    // Redatada para "hoje" (relógio fixo): chave com AAMM 2612 e dhEmi do instante da conversão.
+    assert.match(venda.chave, /^41261278242849000169550050000000071423282\d{3}$/);
+    assert.match(venda.convertedXml, new RegExp(`Id="NFe${venda.chave}"`));
+    assert.match(venda.convertedXml, /<dhEmi>2026-12-01T12:00:00-03:00<\/dhEmi>/);
     assert.equal(result.ntVersion, "NT 2025.002 v1.50 + NT 2026.008 v1.01");
   });
 

@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Suspense } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Suspense, useEffect } from "react";
 import {
   Building2,
   Package,
@@ -22,7 +22,7 @@ import { AccountMenu } from "@/components/account/account-menu";
 import { BrandLogo } from "@/components/brand-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { shellNavLinkClass, shellNavSectionLabelClass } from "@/lib/ui/shell-styles";
-import { RTC_2027_ONLY_HOME } from "@/lib/auth/roles";
+import { isRtc2027OnlyPath, RTC_2027_ONLY_HOME } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
 import type { TenantDto } from "@/lib/fiscal-types";
 
@@ -64,6 +64,13 @@ function AppShellInner({
   children: React.ReactNode;
 }) {
   const path = usePathname() ?? "/";
+  const router = useRouter();
+  // Login RTC 2027 fora da página dele: volta para ela. Roda no cliente porque o layout do servidor
+  // é reaproveitado entre navegações e não enxerga o caminho atual. O backend dá 403 do mesmo jeito.
+  const blocked = rtc2027Only && !isRtc2027OnlyPath(path);
+  useEffect(() => {
+    if (blocked) router.replace(RTC_2027_ONLY_HOME);
+  }, [blocked, router]);
   const isActive = (href: string) => path === href || (href !== "/" && path.startsWith(href));
   const isPageFill = PAGE_FILL_PATHS.has(path);
 
@@ -139,7 +146,7 @@ function AppShellInner({
             isPageFill ? "overflow-hidden" : "overflow-y-auto",
           )}
         >
-          {children}
+          {blocked ? null : children}
         </div>
 
         <footer className="h-9 shrink-0 border-t border-border bg-card/30 flex items-center justify-center px-4">

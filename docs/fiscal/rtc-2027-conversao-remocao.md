@@ -125,7 +125,7 @@ O papel `RTC_2027` (enum `UserRole`) dá um login que só vê a conversão. Para
 1. Troque esses usuários para `MEMBER` ou exclua-os (`UPDATE users SET role = 'MEMBER' WHERE role = 'RTC_2027'`).
 2. Apague `Rtc2027ScopeGuard`, `RTC_2027_SCOPE` e `@Rtc2027Scope()` (`backend/src/nest/auth/guards.ts`, `backend/src/nest/api-access.decorators.ts`) e o `isRtc2027Only` de `lib/auth/access-control.ts`.
 3. Tire `RTC_2027` dos tipos de papel (backend e frontend), do DTO de criação de membro e do select "Acesso" em `usuario-form-fields.tsx`.
-4. No frontend, apague `isRtc2027OnlyRole`, `isRtc2027OnlyPath` e `RTC_2027_ONLY_HOME` (`lib/auth/roles.ts`), o bloco `rtc2027Only` do `app-shell.tsx` e do layout `(app)`. O header `x-pathname` do `proxy.ts` só existe para isso.
+4. No frontend, apague `isRtc2027OnlyRole`, `isRtc2027OnlyPath` e `RTC_2027_ONLY_HOME` (`lib/auth/roles.ts`), o bloco `rtc2027Only` do `app-shell.tsx` (o `useEffect` que devolve o login à página dele) e a prop `rtc2027Only` do layout `(app)`. O redirect fica no `AppShell` (cliente) de propósito: o layout do servidor é reaproveitado entre navegações e um redirect por caminho nele virava loop.
 5. O Postgres não remove valor de enum: para tirar `RTC_2027` do tipo, recrie o enum numa migration.
 
 ## Fora do código

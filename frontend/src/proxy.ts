@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import {
   ACCESS_TOKEN_COOKIE,
-  PATHNAME_HEADER,
   REFRESH_TOKEN_COOKIE,
   TWO_FACTOR_PENDING_COOKIE,
 } from "@/lib/auth/cookie";
@@ -85,10 +84,6 @@ export async function proxy(request: NextRequest) {
   }
 
   // --- Rotas protegidas ---
-  // O layout do app lê o caminho para prender o login RTC 2027 na página dele (o cliente não
-  // escolhe este header: ele é sobrescrito aqui).
-  request.headers.set(PATHNAME_HEADER, pathname);
-
   if (pending2fa && !access) {
     return NextResponse.redirect(new URL("/login/verificar-2fa", request.url));
   }
@@ -111,7 +106,7 @@ export async function proxy(request: NextRequest) {
     return redirectLogin(request);
   }
 
-  return NextResponse.next({ request: { headers: request.headers } });
+  return NextResponse.next();
 }
 
 export const config = {

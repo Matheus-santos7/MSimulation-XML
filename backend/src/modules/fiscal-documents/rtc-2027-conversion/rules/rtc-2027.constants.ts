@@ -14,7 +14,6 @@ export const ALIQUOTA_CBS = "8.8";
 export const ALIQUOTA_IBS_UF_2027 = "0.05";
 export const ALIQUOTA_IBS_MUN_2027 = "0.05";
 
-export const NATOP_DEVOLUCAO = "Retorno de mercadoria não entregue";
 export const FIN_NFE_DEVOLUCAO = "5";
 export const TP_NF_CREDITO_DEVOLUCAO = "03";
 
@@ -29,7 +28,7 @@ export const NATOP_CHAVES_VENDA = ["VENDA"];
 export const CFOPS_REMESSA = ["5949", "6949", "5915", "6915", "5905", "6905"];
 export const CFOPS_RETORNO = ["1949", "2949", "5949", "1906", "2906", "1907", "2907"];
 export const CFOPS_VENDA = ["5102", "6102"];
-export const CFOPS_DEVOLUCAO = ["1202", "2202"];
+export const CFOPS_DEVOLUCAO = ["1202", "2202", "1201", "2201"];
 
 /** Tags de PIS/COFINS removidas (pai -> filhos). */
 export const TAGS_PIS_COFINS = {

@@ -122,9 +122,10 @@ function classificar(n: Note): NfeType | "?" {
   if (emRemessa && emRetorno) return n.refNFe.length > 0 ? "Retorno" : "Remessa";
   if (emRemessa) return "Remessa";
   if (emRetorno) return "Retorno";
+  // CFOP de devolução antes da natOp de venda: "Retorno de venda..." com CFOP 2201 é devolução.
+  if (C.CFOPS_DEVOLUCAO.includes(n.cfop)) return "Devolução";
   if (C.NATOP_CHAVES_VENDA.some((k) => nat.includes(k))) return "Venda";
   if (C.CFOPS_VENDA.includes(n.cfop)) return "Venda";
-  if (C.CFOPS_DEVOLUCAO.includes(n.cfop)) return "Devolução";
 
   return "?";
 }
@@ -322,8 +323,14 @@ function validarLote(notas: Note[]): Note[] {
   if (!venda.refNFe.some((r) => chaves("Retorno").has(r))) {
     quebrado(venda, "um Retorno", venda.refNFe, "<refNFe>");
   }
-  if (!devolucao.dfeRef.includes(venda.chave)) {
-    quebrado(devolucao, "a Venda", devolucao.dfeRef, "<DFeReferenciado>/<chaveAcesso>");
+  // O vínculo vem em <DFeReferenciado>/<chaveAcesso> ou, em quem emite só com <NFref>, em <refNFe>.
+  if (!devolucao.dfeRef.includes(venda.chave) && !devolucao.refNFe.includes(venda.chave)) {
+    quebrado(
+      devolucao,
+      "a Venda",
+      [...devolucao.dfeRef, ...devolucao.refNFe],
+      "<DFeReferenciado>/<chaveAcesso> ou <NFref>/<refNFe>",
+    );
   }
 
   const nf = ordenarCadeia(notas);
@@ -613,10 +620,13 @@ function recalcularIbsCbs(n: Note): void {
 
   // W60-10: vNFTot = Σ vItem; o pagamento (único <detPag>) cobre o total da nota
   const totalNf = arred(vitemDepois);
+  // tPag 90 é "sem pagamento": o vPag fica como veio (0.00) e não passa a cobrir o total.
+  const semPagamento = textOf(find(n.infNFe, "pag/detPag/tPag")).trim() === "90";
   for (const [rotulo, caminho] of [
     ["vNFTot", "total/vNFTot"],
     ["vPag", "pag/detPag/vPag"],
   ] as const) {
+    if (rotulo === "vPag" && semPagamento) continue;
     const el = required(n.infNFe, caminho, n.fileName);
     n.antes.set(rotulo, textOf(el));
     setText(el, totalNf);
@@ -632,14 +642,6 @@ function recalcularIbsCbs(n: Note): void {
 // 5. Regras exclusivas da Devolução
 // ---------------------------------------------------------------------------
 function ajustarDevolucao(n: Note): void {
-  const natop = required(n.ide, "natOp", n.fileName);
-  n.antes.set("natOp", textOf(natop));
-  n.depois.set("natOp", C.NATOP_DEVOLUCAO);
-  if (textOf(natop) !== C.NATOP_DEVOLUCAO) {
-    n.log.push(`natOp alterada: '${clip(textOf(natop))}' -> '${C.NATOP_DEVOLUCAO}'.`);
-    setText(natop, C.NATOP_DEVOLUCAO);
-  }
-
   const fin = required(n.ide, "finNFe", n.fileName);
   n.antes.set("finNFe", textOf(fin));
   n.depois.set("finNFe", C.FIN_NFE_DEVOLUCAO);

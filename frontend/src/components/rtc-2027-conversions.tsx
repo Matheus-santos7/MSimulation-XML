@@ -117,8 +117,8 @@ export function Rtc2027Conversions({ conversions, uploadOpen }: Props) {
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              4 NF-e (Remessa, Retorno, Venda e Devolução) e, se houver, o CT-e da Remessa e o da
-              Venda. A assinatura original deixa de valer no XML convertido: use só para teste.
+              A cadeia completa: Remessa, Retorno, Venda e Devolução (a Remessa e o Retorno podem se
+              repetir) e, se houver, os CT-e. Até 20 XMLs. A assinatura original deixa de valer no XML convertido: use só para teste.
             </p>
             {state.error && (
               <div role="alert" className="space-y-1 text-sm text-destructive">

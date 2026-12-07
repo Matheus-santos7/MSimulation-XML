@@ -196,6 +196,13 @@ function toResponse(row: ConversionRow): Rtc2027ConversionResponseDTO {
     createdAt: row.createdAt.toISOString(),
     ntVersion: row.ntVersion,
     clientName: row.clientName,
-    documents: [...row.documents].sort((a, b) => order(a.tipo) - order(b.tipo)).map(toDocument),
+    // shortcut: na mesma etapa (várias Remessas/Retornos) a ordem é pela série+nº da chave, que cresce na cadeia.
+    documents: [...row.documents]
+      .sort(
+        (a, b) =>
+          order(a.tipo) - order(b.tipo) ||
+          a.chave.slice(22, 34).localeCompare(b.chave.slice(22, 34)),
+      )
+      .map(toDocument),
   };
 }

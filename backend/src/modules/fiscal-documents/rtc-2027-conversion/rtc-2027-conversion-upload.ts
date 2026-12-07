@@ -2,9 +2,9 @@ import type { FastifyRequest } from "fastify";
 import type { UploadFailure } from "../../../nest/http/upload-result.js";
 import { MAX_XML_BYTES } from "./rules/xml-guard.js";
 
-/** 4 NF-e obrigatórias + CT-e da Remessa e da Venda, opcionais. */
+/** No mínimo as 4 NF-e (Remessa, Retorno, Venda, Devolução); a cadeia pode repetir Remessa/Retorno e ter CT-e. */
 export const MIN_BATCH_SIZE = 4;
-export const MAX_BATCH_SIZE = 6;
+export const MAX_BATCH_SIZE = 20;
 const HTTP_BAD_REQUEST = 400;
 const MAX_FILE_NAME = 100;
 /** Nome do cliente dono do cenário (coluna `client_name`, VarChar 120). */
@@ -31,7 +31,7 @@ export function sanitizeXmlFileName(raw: string, index: number): string {
 }
 
 /**
- * Lê de 4 a 6 XMLs do multipart (`files`). Limite de arquivos e de bytes vale na própria leitura,
+ * Lê de 4 a 20 XMLs do multipart (`files`). Limite de arquivos e de bytes vale na própria leitura,
  * acima do limite global de 1 arquivo do app.
  */
 export async function resolveRtc2027Upload(
@@ -77,8 +77,8 @@ export async function resolveRtc2027Upload(
 
   if (files.length < MIN_BATCH_SIZE || files.length > MAX_BATCH_SIZE) {
     return fail(
-      `Envie de ${MIN_BATCH_SIZE} a ${MAX_BATCH_SIZE} XMLs: Remessa, Retorno, Venda e Devolução, ` +
-        "mais o CT-e da Remessa e o da Venda, se houver",
+      `Envie de ${MIN_BATCH_SIZE} a ${MAX_BATCH_SIZE} XMLs: a cadeia completa, com Remessa, Retorno, ` +
+        "Venda e Devolução (e os CT-e, se houver)",
     );
   }
 

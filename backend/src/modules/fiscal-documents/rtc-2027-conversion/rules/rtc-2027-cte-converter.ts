@@ -89,12 +89,12 @@ export function carregarCte(xml: GuardedXml): CteNote {
  */
 export function vincularCtes(
   ctes: CteNote[],
-  chaves: { Remessa: string; Venda: string },
+  chaves: { Remessa: string[]; Venda: string },
 ): CteNote[] {
   const erros: string[] = [];
 
   for (const n of ctes) {
-    const remessa = n.refs.includes(chaves.Remessa);
+    const remessa = n.refs.some((r) => chaves.Remessa.includes(r));
     const venda = n.refs.includes(chaves.Venda);
     if (remessa && venda) {
       erros.push(`${n.fileName}: o CT-e referencia a Remessa e a Venda ao mesmo tempo.`);
@@ -106,7 +106,7 @@ export function vincularCtes(
         : "nenhuma referência";
       erros.push(
         `Vínculo quebrado: CT-e ${n.fileName} (${n.chave}) não referencia a Remessa ` +
-          `(${chaves.Remessa}) nem a Venda (${chaves.Venda}) em <infDoc>/<infNFe>/<chave>. ` +
+          `(${chaves.Remessa.join(", ")}) nem a Venda (${chaves.Venda}) em <infDoc>/<infNFe>/<chave>. ` +
           `Encontrado: ${encontrado}.`,
       );
     }
@@ -116,10 +116,15 @@ export function vincularCtes(
     }
   }
 
-  for (const tipo of ["CT-e Remessa", "CT-e Venda"] as const) {
-    const lista = ctes.filter((n) => n.tipo === tipo);
+  const vendas = ctes.filter((n) => n.tipo === "CT-e Venda");
+  if (vendas.length > 1) {
+    erros.push(`Mais de um CT-e Venda: ${vendas.map((n) => n.fileName).join(", ")}.`);
+  }
+  // Cada Remessa da cadeia tem no máximo um CT-e.
+  for (const chave of chaves.Remessa) {
+    const lista = ctes.filter((n) => n.tipo === "CT-e Remessa" && n.refs.includes(chave));
     if (lista.length > 1) {
-      erros.push(`Mais de um ${tipo}: ${lista.map((n) => n.fileName).join(", ")}.`);
+      erros.push(`Mais de um CT-e Remessa: ${lista.map((n) => n.fileName).join(", ")}.`);
     }
   }
   if (erros.length > 0) throw new Rtc2027BatchBlockedError(erros);

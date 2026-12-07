@@ -150,10 +150,49 @@ describe("convertRtc2027Batch", () => {
     assert.ok(remessa.convertedXml.startsWith('\uFEFF<?xml version="1.0" encoding="UTF-8"?>\n'));
   });
 
+  it("converte cadeia maior: Remessa, Retorno, Remessa, Retorno, Venda e Devolução", () => {
+    const K = (n: number) => `412606782428490001695500500000000${n}1000000012`;
+    const [r1, r2, ret1, ret2] = [1, 2, 4, 5].map(K);
+    const ref = (k: string) => `<NFref><refNFe>${k}</refNFe></NFref></ide>`;
+    const files = [
+      guardNfeXml("devolucao.xml", new TextEncoder().encode(fixture("input", "devolucao.xml"))),
+      guardNfeXml(
+        "venda.xml",
+        new TextEncoder().encode(fixture("input", "venda.xml").replaceAll(ret1, ret2)),
+      ),
+      ...[
+        ["retorno2.xml", fixture("input", "retorno.xml").replaceAll(r1, r2).replaceAll(ret1, ret2)],
+        [
+          "remessa2.xml",
+          fixture("input", "remessa.xml")
+            .replaceAll(r1, r2)
+            .replaceAll("6949", "6905")
+            .replace("</ide>", ref(ret1)),
+        ],
+        ["retorno.xml", fixture("input", "retorno.xml")],
+        ["remessa.xml", fixture("input", "remessa.xml")],
+      ].map(([name, xml]) => guardNfeXml(name, new TextEncoder().encode(xml))),
+    ];
+
+    const notes = convertRtc2027Batch(files);
+
+    assert.deepEqual(
+      notes.map((n) => [n.tipo, n.fileName]),
+      [
+        ["Remessa", "remessa.xml"],
+        ["Remessa", "remessa2.xml"],
+        ["Retorno", "retorno.xml"],
+        ["Retorno", "retorno2.xml"],
+        ["Venda", "venda.xml"],
+        ["Devolução", "devolucao.xml"],
+      ],
+    );
+  });
+
   it("bloqueia lote com 3 notas", () => {
     const details = blockedDetails(() => convertRtc2027Batch(guarded(FILES.slice(0, 3))));
 
-    assert.ok(details.includes("O lote deve ter exatamente 4 NF-e, mas tem 3."));
+    assert.ok(details.includes("O lote deve ter ao menos 4 NF-e, mas tem 3."));
     assert.ok(details.includes("Nota de Devolução AUSENTE."));
   });
 

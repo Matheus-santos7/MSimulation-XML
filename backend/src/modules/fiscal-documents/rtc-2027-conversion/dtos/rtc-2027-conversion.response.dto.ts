@@ -11,7 +11,7 @@ export type Rtc2027ConversionDocumentResponseDTO = {
 };
 
 /**
- * Lote convertido, sem o XML: 4 NF-e e até 2 CT-e na ordem
+ * Lote convertido, sem o XML: as NF-e da cadeia (Remessa e Retorno podem se repetir) e os CT-e na ordem
  * Remessa → CT-e Remessa → Retorno → Venda → CT-e Venda → Devolução.
  */
 export type Rtc2027ConversionResponseDTO = {

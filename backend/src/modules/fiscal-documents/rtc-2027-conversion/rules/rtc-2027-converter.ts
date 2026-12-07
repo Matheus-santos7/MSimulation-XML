@@ -252,7 +252,31 @@ function criarTagsAusentes(n: Note): void {
 // ---------------------------------------------------------------------------
 // 1. Trava de consistência
 // ---------------------------------------------------------------------------
-function validarLote(notas: Note[]): Record<NfeType, Note> {
+/** Ordem da cadeia: cada nota vem depois da que ela referencia (Remessa, Retorno, Remessa, ..., Venda, Devolução). */
+function ordenarCadeia(notas: Note[]): Note[] {
+  const porChave = new Map(notas.map((n) => [n.chave, n]));
+  const depth = new Map<string, number>();
+  const visit = (n: Note, trail: Set<string>): number => {
+    const known = depth.get(n.chave);
+    if (known !== undefined) return known;
+    if (trail.has(n.chave)) return 0; // referência circular: não trava a ordenação
+    trail.add(n.chave);
+    const pais = [...n.refNFe, ...n.dfeRef].map((r) => porChave.get(r)).filter((p) => p && p !== n);
+    const d = pais.length ? 1 + Math.max(...pais.map((p) => visit(p!, trail))) : 0;
+    depth.set(n.chave, d);
+
+    return d;
+  };
+  notas.forEach((n) => visit(n, new Set()));
+
+  return [...notas].sort(
+    (a, b) =>
+      depth.get(a.chave)! - depth.get(b.chave)! ||
+      NFE_TYPES.indexOf(a.tipo as NfeType) - NFE_TYPES.indexOf(b.tipo as NfeType),
+  );
+}
+
+function validarLote(notas: Note[]): Note[] {
   const erros: string[] = [];
   const porTipo = new Map<NfeType, Note[]>(NFE_TYPES.map((t) => [t, []]));
 
@@ -267,41 +291,45 @@ function validarLote(notas: Note[]): Record<NfeType, Note> {
     }
   }
 
-  if (notas.length !== NFE_TYPES.length) {
-    erros.push(`O lote deve ter exatamente 4 NF-e, mas tem ${notas.length}.`);
+  if (notas.length < NFE_TYPES.length) {
+    erros.push(`O lote deve ter ao menos 4 NF-e, mas tem ${notas.length}.`);
   }
   for (const [tipo, lista] of porTipo) {
     if (lista.length === 0) erros.push(`Nota de ${tipo} AUSENTE.`);
-    else if (lista.length > 1) {
+    // A cadeia pode ter várias idas e vindas de depósito (Remessa/Retorno); a venda e a devolução são únicas.
+    else if (lista.length > 1 && (tipo === "Venda" || tipo === "Devolução")) {
       erros.push(`Mais de uma nota de ${tipo}: ${lista.map((x) => x.fileName).join(", ")}.`);
     }
   }
   if (erros.length > 0) throw new Rtc2027BatchBlockedError(erros);
 
-  const nf = Object.fromEntries(NFE_TYPES.map((t) => [t, porTipo.get(t)![0]])) as Record<
-    NfeType,
-    Note
-  >;
-  const vinculos: [NfeType, NfeType, string[], string][] = [
-    ["Retorno", "Remessa", nf.Retorno.refNFe, "<refNFe>"],
-    ["Venda", "Retorno", nf.Venda.refNFe, "<refNFe>"],
-    ["Devolução", "Venda", nf["Devolução"].dfeRef, "<DFeReferenciado>/<chaveAcesso>"],
-  ];
-  for (const [origem, destino, refs, tag] of vinculos) {
-    if (!refs.includes(nf[destino].chave)) {
-      const encontrado = refs.length
-        ? `[${refs.map((r) => `'${clip(r)}'`).join(", ")}]`
-        : "nenhuma referência";
-      erros.push(
-        `Vínculo quebrado: ${origem} (${nf[origem].chave}) não referencia a ${destino} ` +
-          `(${nf[destino].chave}) em ${tag}. Encontrado: ${encontrado}.`,
-      );
-    }
+  const venda = porTipo.get("Venda")![0];
+  const devolucao = porTipo.get("Devolução")![0];
+  const chaves = (tipo: NfeType) => new Set(porTipo.get(tipo)!.map((x) => x.chave));
+  const quebrado = (n: Note, destino: string, refs: string[], tag: string) => {
+    const encontrado = refs.length
+      ? `[${refs.map((r) => `'${clip(r)}'`).join(", ")}]`
+      : "nenhuma referência";
+    erros.push(
+      `Vínculo quebrado: ${n.tipo} (${n.chave}) não referencia ${destino} do lote em ${tag}. ` +
+        `Encontrado: ${encontrado}.`,
+    );
+  };
+  for (const n of porTipo.get("Retorno")!) {
+    if (!n.refNFe.some((r) => chaves("Remessa").has(r)))
+      quebrado(n, "uma Remessa", n.refNFe, "<refNFe>");
+  }
+  if (!venda.refNFe.some((r) => chaves("Retorno").has(r))) {
+    quebrado(venda, "um Retorno", venda.refNFe, "<refNFe>");
+  }
+  if (!devolucao.dfeRef.includes(venda.chave)) {
+    quebrado(devolucao, "a Venda", devolucao.dfeRef, "<DFeReferenciado>/<chaveAcesso>");
   }
 
-  for (const n of Object.values(nf)) criarTagsAusentes(n);
+  const nf = ordenarCadeia(notas);
+  for (const n of nf) criarTagsAusentes(n);
 
-  for (const n of Object.values(nf)) {
+  for (const n of nf) {
     const detPags = findAll(n.infNFe, "pag/detPag");
     if (detPags.length !== 1) {
       erros.push(
@@ -653,7 +681,7 @@ function toConverted(n: Doc & { chave: string }): ConvertedNote {
 }
 
 /**
- * Converte um lote já validado por `guardNfeXml`: as 4 NF-e da cadeia e, opcionais, o CT-e da
+ * Converte um lote já validado por `guardNfeXml`: as NF-e da cadeia (no mínimo Remessa, Retorno, Venda e Devolução) e, opcionais, o CT-e da
  * Remessa e o da Venda. Devolve na ordem de `DOCUMENT_TYPES`.
  * Com `issuedAt`, a cadeia também é redatada (data de emissão e chave de acesso, ver
  * `rtc-2027-rekey.ts`); sem ele, só as regras do manipulador Python (golden).
@@ -663,21 +691,21 @@ export function convertRtc2027Batch(files: GuardedXml[], issuedAt?: Date): Conve
   const isCte = (f: GuardedXml) => f.document.documentElement?.namespaceURI === CTE_NAMESPACE;
   const nf = validarLote(files.filter((f) => !isCte(f)).map(carregar));
   const ctes = vincularCtes(files.filter(isCte).map(carregarCte), {
-    Remessa: nf.Remessa.chave,
-    Venda: nf.Venda.chave,
+    Remessa: nf.filter((n) => n.tipo === "Remessa").map((n) => n.chave),
+    Venda: nf.find((n) => n.tipo === "Venda")!.chave,
   });
 
-  if (issuedAt) redateBatch([...Object.values(nf), ...ctes], issuedAt);
+  if (issuedAt) redateBatch([...nf, ...ctes], issuedAt);
 
-  for (const n of Object.values(nf)) {
+  for (const n of nf) {
     removerPisCofins(n);
     recalcularIbsCbs(n);
     preencherValorLiquido(n);
   }
-  ajustarDevolucao(nf["Devolução"]);
+  ajustarDevolucao(nf.find((n) => n.tipo === "Devolução")!);
   ctes.forEach(converterCte);
 
-  const docs: (Doc & { chave: string })[] = [...Object.values(nf), ...ctes];
+  const docs: (Doc & { chave: string })[] = [...nf, ...ctes];
 
   return DOCUMENT_TYPES.flatMap((tipo) => docs.filter((d) => d.tipo === tipo).map(toConverted));
 }

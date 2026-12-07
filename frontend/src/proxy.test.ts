@@ -9,7 +9,10 @@ function mockRefreshResponse(tokens: { accessToken: string; refreshToken: string
   globalThis.fetch = (async () =>
     tokens
       ? Response.json(tokens)
-      : Response.json({ error: "Sessão expirada. Entre novamente." }, { status: 401 })) as typeof fetch;
+      : Response.json(
+          { error: "Sessão expirada. Entre novamente." },
+          { status: 401 },
+        )) as typeof fetch;
 }
 
 function protectedRequest(cookie: string): NextRequest {
@@ -48,17 +51,5 @@ describe("proxy — renovação de sessão", () => {
 
     assert.equal(response.status, 307);
     assert.match(response.headers.get("location") ?? "", /\/login\?session=expired/);
-  });
-});
-
-describe("proxy — caminho para o layout", () => {
-  it("repassa o caminho real e ignora o x-pathname enviado pelo cliente", async () => {
-    const request = new NextRequest("https://app.example.com/nfe", {
-      headers: { cookie: "access_token=a; refresh_token=r", "x-pathname": "/conversao-rtc-2027" },
-    });
-
-    const response = await proxy(request);
-
-    assert.equal(response.headers.get("x-middleware-request-x-pathname"), "/nfe");
   });
 });

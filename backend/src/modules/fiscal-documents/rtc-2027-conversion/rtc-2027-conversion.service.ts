@@ -87,8 +87,9 @@ export class Rtc2027ConversionService {
   async exportClient(
     tenantId: string,
     clientName: string,
+    ids?: string[],
   ): Promise<{ fileName: string; zip: Buffer } | null> {
-    const rows = await this.repository.listClientConvertedXml(tenantId, clientName);
+    const rows = await this.repository.listClientConvertedXml(tenantId, clientName, ids);
     if (rows.length === 0) return null;
 
     const entries = rows.flatMap((row) => {
@@ -101,6 +102,10 @@ export class Rtc2027ConversionService {
     });
 
     return { fileName: `rtc2027-${slug(clientName) || "cliente"}.zip`, zip: buildZip(entries) };
+  }
+
+  remove(tenantId: string, id: string): Promise<boolean> {
+    return this.repository.delete(tenantId, id);
   }
 
   documentXml(tenantId: string, conversionId: string, documentId: string, version: XmlVersion) {

@@ -1,9 +1,10 @@
 "use client";
 
 import { useActionState, useMemo, useState, useTransition } from "react";
-import { AlertTriangle, Download } from "lucide-react";
+import { AlertTriangle, Download, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  apagarCenarioRtc2027Action,
   converterRtc2027Action,
   type Rtc2027UploadState,
 } from "@/app/(app)/conversao-rtc-2027/actions";
@@ -48,6 +49,26 @@ export function Rtc2027Conversions({ conversions, uploadOpen }: Props) {
   }
 
   const visible = conversions.filter((c) => (c.clientName ?? NO_CLIENT) === selected);
+  // Cenários novos entram marcados: guardamos só os que o usuário desmarcou.
+  const [unchecked, setUnchecked] = useState<ReadonlySet<string>>(new Set());
+  const chosen = visible.filter((c) => !unchecked.has(c.id)).map((c) => c.id);
+  const toggle = (id: string) =>
+    setUnchecked((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+
+      return next;
+    });
+  const toggleAll = () =>
+    setUnchecked((prev) => {
+      const next = new Set(prev);
+      for (const c of visible) {
+        if (chosen.length === visible.length) next.add(c.id);
+        else next.delete(c.id);
+      }
+
+      return next;
+    });
 
   return (
     <>
@@ -144,7 +165,25 @@ export function Rtc2027Conversions({ conversions, uploadOpen }: Props) {
               {visible.length} {visible.length === 1 ? "lote" : "lotes"}
             </span>
           </div>
-          {selected !== NO_CLIENT && visible.length > 0 && <DownloadAll clientName={selected} />}
+          {visible.length > 0 && (
+            <div className="flex items-center gap-3">
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={chosen.length === visible.length}
+                  onChange={toggleAll}
+                />
+                Todos
+              </label>
+              {selected !== NO_CLIENT && (
+                <DownloadSelected
+                  clientName={selected}
+                  ids={chosen}
+                  all={chosen.length === visible.length}
+                />
+              )}
+            </div>
+          )}
         </header>
 
         {visible.length === 0 ? (
@@ -152,7 +191,12 @@ export function Rtc2027Conversions({ conversions, uploadOpen }: Props) {
         ) : (
           <ol className="divide-y divide-border">
             {visible.map((conversion) => (
-              <ConversionRow key={conversion.id} conversion={conversion} />
+              <ConversionRow
+                key={conversion.id}
+                conversion={conversion}
+                checked={!unchecked.has(conversion.id)}
+                onToggle={() => toggle(conversion.id)}
+              />
             ))}
           </ol>
         )}
@@ -166,7 +210,15 @@ function clientsOf(conversions: Rtc2027ConversionDto[]): string[] {
   return [...new Set(conversions.map((c) => c.clientName ?? NO_CLIENT))];
 }
 
-function DownloadAll({ clientName }: { clientName: string }) {
+function DownloadSelected({
+  clientName,
+  ids,
+  all,
+}: {
+  clientName: string;
+  ids: string[];
+  all: boolean;
+}) {
   const [pending, startTransition] = useTransition();
 
   return (
@@ -174,11 +226,14 @@ function DownloadAll({ clientName }: { clientName: string }) {
       type="button"
       variant="outline"
       size="sm"
-      disabled={pending}
+      disabled={pending || ids.length === 0}
       onClick={() =>
         startTransition(async () => {
           try {
-            await downloadFromApi(rtc2027ExportPath(clientName), `rtc2027-${clientName}.zip`);
+            await downloadFromApi(
+              rtc2027ExportPath(clientName, all ? undefined : ids),
+              `rtc2027-${clientName}.zip`,
+            );
           } catch (e) {
             toast.error(
               toUserFacingError(e instanceof Error ? e.message : undefined, {
@@ -190,23 +245,45 @@ function DownloadAll({ clientName }: { clientName: string }) {
       }
     >
       <Download className="mr-1.5 size-4" />
-      {pending ? "Preparando…" : "Baixar todos os convertidos"}
+      {pending
+        ? "Preparando…"
+        : all
+          ? "Baixar todos os convertidos"
+          : `Baixar ${ids.length} selecionado(s)`}
     </Button>
   );
 }
 
-function ConversionRow({ conversion }: { conversion: Rtc2027ConversionDto }) {
+function ConversionRow({
+  conversion,
+  checked,
+  onToggle,
+}: {
+  conversion: Rtc2027ConversionDto;
+  checked: boolean;
+  onToggle: () => void;
+}) {
   const [openId, setOpenId] = useState<string | null>(null);
   const open = conversion.documents.find((d) => d.id === openId);
 
   return (
     <li className="space-y-3 px-5 py-4">
-      <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-        <span className="font-medium tabular-nums">
-          {dateTime.format(new Date(conversion.createdAt))}
-        </span>
-        <span className="text-xs text-muted-foreground">{conversion.ntVersion}</span>
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={onToggle}
+            aria-label="Incluir no download"
+            className="self-center"
+          />
+          <span className="font-medium tabular-nums">
+            {dateTime.format(new Date(conversion.createdAt))}
+          </span>
+          <span className="text-xs text-muted-foreground">{conversion.ntVersion}</span>
+        </label>
+        <DeleteScenario id={conversion.id} />
+      </div>
 
       <ol className="flex flex-wrap items-center gap-y-2" aria-label="Cadeia do cenário">
         {conversion.documents.map((doc, index) => (
@@ -239,6 +316,51 @@ function ConversionRow({ conversion }: { conversion: Rtc2027ConversionDto }) {
 
       {open && <DocumentDetail conversionId={conversion.id} doc={open} />}
     </li>
+  );
+}
+
+/** Apagar é definitivo: pede confirmação na própria linha antes de enviar. */
+function DeleteScenario({ id }: { id: string }) {
+  const [confirming, setConfirming] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  if (!confirming) {
+    return (
+      <Button type="button" variant="ghost" size="sm" onClick={() => setConfirming(true)}>
+        <Trash2 className="mr-1.5 size-4" />
+        Apagar
+      </Button>
+    );
+  }
+
+  return (
+    <span className="flex items-center gap-2 text-sm">
+      <span className="text-muted-foreground">Apagar este cenário?</span>
+      <Button
+        type="button"
+        variant="destructive"
+        size="sm"
+        disabled={pending}
+        onClick={() =>
+          startTransition(async () => {
+            const { error } = await apagarCenarioRtc2027Action(id);
+            if (error) toast.error(toUserFacingError(error));
+            setConfirming(false);
+          })
+        }
+      >
+        {pending ? "Apagando…" : "Apagar"}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={pending}
+        onClick={() => setConfirming(false)}
+      >
+        Cancelar
+      </Button>
+    </span>
   );
 }
 

@@ -3,6 +3,7 @@ DELETE /api/empresas/filiais/:id
 DELETE /api/nfes/:chave
 DELETE /api/pedidos/:id
 DELETE /api/products/:id
+DELETE /api/rtc-2027/conversions/:id
 DELETE /api/tax-rules
 DELETE /api/tenants/:id
 DELETE /api/users/:id

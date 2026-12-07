@@ -5,6 +5,7 @@ import {
   RTC_2027_MAX_BATCH_SIZE,
   RTC_2027_MAX_CLIENT_NAME,
   RTC_2027_MIN_BATCH_SIZE,
+  deleteRtc2027Conversion,
   RTC_2027_MAX_FILE_BYTES,
   uploadRtc2027Conversion,
 } from "@/lib/fiscal-api";
@@ -51,5 +52,17 @@ export async function converterRtc2027Action(
     return { success: true, clientName };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Erro ao converter os XMLs" };
+  }
+}
+
+/** Apaga um cenário convertido; devolve a mensagem de erro, se houver. */
+export async function apagarCenarioRtc2027Action(id: string): Promise<{ error?: string }> {
+  try {
+    await deleteRtc2027Conversion(id);
+    revalidatePath("/conversao-rtc-2027");
+
+    return {};
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Não foi possível apagar o cenário" };
   }
 }

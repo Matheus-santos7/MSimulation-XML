@@ -1,4 +1,15 @@
-import { Controller, Get, Inject, Param, Post, Query, Req, Res } from "@nestjs/common";
+import {
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Query,
+  Req,
+  Res,
+} from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { strictRouteRateLimit } from "../../../lib/http/rate-limit.js";
@@ -10,6 +21,10 @@ import { orNotFound } from "../../../nest/http/not-found.js";
 import { RateLimit } from "../../../nest/http/rate-limit.interceptor.js";
 import { orUploadError } from "../../../nest/http/upload-result.js";
 import { ZodValidationPipe } from "../../../nest/http/zod-validation.pipe.js";
+import {
+  rtc2027ConversionIdParamsSchema,
+  type Rtc2027ConversionIdParamsDTO,
+} from "./dtos/rtc-2027-conversion-id.params.dto.js";
 import {
   rtc2027DocumentXmlParamsSchema,
   type Rtc2027DocumentXmlParamsDTO,
@@ -27,6 +42,7 @@ import { Rtc2027ConversionService } from "./rtc-2027-conversion.service.js";
 
 /** Parse + conversão de até 6 XMLs custa CPU; 10 lotes por minuto cobre o uso de um analista. */
 const CONVERT_MAX_PER_MINUTE = 10;
+const HTTP_NO_CONTENT = 204;
 const XML_CONTENT_TYPE = "application/xml; charset=utf-8";
 
 /**
@@ -37,6 +53,7 @@ const XML_CONTENT_TYPE = "application/xml; charset=utf-8";
  * | POST | `/rtc-2027/conversions` (multipart, 4 a 6 × `files` + `clientName`) | convert |
  * | GET | `/rtc-2027/conversions` | list |
  * | GET | `/rtc-2027/conversions/export` (`?client=`) | exportClient (ZIP dos convertidos) |
+ * | DELETE | `/rtc-2027/conversions/:id` | remove (apaga o cenário e seus documentos) |
  * | GET | `/rtc-2027/conversions/:id/documents/:documentId/xml` (`?version=`) | documentXml |
  */
 @Controller("rtc-2027/conversions")
@@ -75,8 +92,8 @@ export class Rtc2027ConversionController {
     @Res() reply: FastifyReply,
   ) {
     const file = orNotFound(
-      await this.service.exportClient(tenantId, query.client),
-      "Nenhum lote convertido para este cliente",
+      await this.service.exportClient(tenantId, query.client, query.ids),
+      "Nenhum cenário convertido para esta seleção",
     );
 
     return sendFile(reply, {
@@ -85,6 +102,16 @@ export class Rtc2027ConversionController {
       fileName: file.fileName,
       headers: { "Cache-Control": "private, no-store" },
     });
+  }
+
+  @Delete(":id")
+  @HttpCode(HTTP_NO_CONTENT)
+  async remove(
+    @TenantId() tenantId: string,
+    @Param(new ZodValidationPipe(rtc2027ConversionIdParamsSchema))
+    params: Rtc2027ConversionIdParamsDTO,
+  ) {
+    orNotFound(await this.service.remove(tenantId, params.id), "Cenário não encontrado");
   }
 
   @Get(":id/documents/:documentId/xml")

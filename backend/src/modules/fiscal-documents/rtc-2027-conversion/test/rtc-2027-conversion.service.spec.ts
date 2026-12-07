@@ -144,13 +144,29 @@ describe("Rtc2027ConversionService", () => {
       },
     ]);
 
-    const result = await service.exportClient("tenant-01", "Cliente Ação");
+    const result = await service.exportClient("tenant-01", "Cliente Ação", ["lote-1"]);
 
-    assert.deepEqual(listClientConvertedXml.mock.calls[0], ["tenant-01", "Cliente Ação"]);
+    assert.deepEqual(listClientConvertedXml.mock.calls[0], [
+      "tenant-01",
+      "Cliente Ação",
+      ["lote-1"],
+    ]);
     assert.equal(result?.fileName, "rtc2027-Cliente-Acao.zip");
     // Nomes ficam sem compressão no ZIP; 15:00Z é 12:00 em Brasília.
     assert.ok(result?.zip.includes("2026-12-01_1200_8f2c1a77/Venda_venda.xml"));
     assert.ok(result?.zip.includes("2026-12-01_1200_8f2c1a77/CT-e-Venda_cte.xml"));
+  });
+
+  it("should delete the scenario in the tenant and report whether it existed", async () => {
+    const del = vi.fn(async (_tenant: string, id: string) => id === "lote-1");
+    const svc = new Rtc2027ConversionService(
+      { delete: del } as unknown as Rtc2027ConversionRepository,
+      fakePrisma,
+    );
+
+    assert.equal(await svc.remove("tenant-01", "lote-1"), true);
+    assert.equal(await svc.remove("tenant-01", "outro"), false);
+    assert.deepEqual(del.mock.calls[0], ["tenant-01", "lote-1"]);
   });
 
   it("should return null when the client has no batch", async () => {

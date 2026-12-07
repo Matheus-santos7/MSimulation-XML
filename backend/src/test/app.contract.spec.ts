@@ -105,6 +105,7 @@ const emptyModel = new Proxy(
       const name = String(operation);
       if (name.startsWith("findMany")) return [];
       if (name === "count") return 0;
+      if (name === "deleteMany") return { count: 0 };
 
       return null;
     },
@@ -964,11 +965,44 @@ describe("contrato HTTP — conversão RTC 2027 (MEMBER)", () => {
     assert.deepEqual(res.json(), { error: "Informe o nome do cliente (até 120 caracteres)" });
   });
 
-  it("GET export sem lotes do cliente devolve 404", async () => {
-    const res = await app.inject({ method: "GET", url: `${ROUTE}/export?client=Ninguem`, headers });
+  it("GET export sem cenários do cliente devolve 404", async () => {
+    const id = "8f2c1a77-0000-4000-8000-000000000001";
+    const res = await app.inject({
+      method: "GET",
+      url: `${ROUTE}/export?client=Ninguem&ids=${id}`,
+      headers,
+    });
 
     assert.equal(res.statusCode, 404);
-    assert.deepEqual(res.json(), { error: "Nenhum lote convertido para este cliente" });
+    assert.deepEqual(res.json(), { error: "Nenhum cenário convertido para esta seleção" });
+  });
+
+  it("DELETE de cenário inexistente devolve 404", async () => {
+    const res = await app.inject({
+      method: "DELETE",
+      url: `${ROUTE}/8f2c1a77-0000-4000-8000-000000000001`,
+      headers,
+    });
+
+    assert.equal(res.statusCode, 404);
+    assert.deepEqual(res.json(), { error: "Cenário não encontrado" });
+  });
+
+  it("DELETE recusa id inválido com 400", async () => {
+    const res = await app.inject({ method: "DELETE", url: `${ROUTE}/abc`, headers });
+
+    assert.equal(res.statusCode, 400);
+  });
+
+  it("GET export recusa cenário com id inválido com 400", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: `${ROUTE}/export?client=Ninguem&ids=abc`,
+      headers,
+    });
+
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(Object.keys(res.json()).sort(), ["details", "error"]);
   });
 
   it("GET export sem cliente devolve 400 Zod", async () => {

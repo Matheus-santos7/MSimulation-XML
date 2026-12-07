@@ -14,7 +14,9 @@ export function isRtc2027UploadOpen(now: Date = new Date()): boolean {
   return now < RTC_2027_DEADLINE;
 }
 
-/** ZIP com os XMLs convertidos de todos os lotes do cliente. */
-export function rtc2027ExportPath(clientName: string): string {
-  return `/api/rtc-2027/conversions/export?client=${encodeURIComponent(clientName)}`;
+/** ZIP com os XMLs convertidos do cliente; `ids` limita aos cenários escolhidos (sem ele, todos). */
+export function rtc2027ExportPath(clientName: string, ids?: string[]): string {
+  const base = `/api/rtc-2027/conversions/export?client=${encodeURIComponent(clientName)}`;
+
+  return ids ? `${base}&ids=${ids.join(",")}` : base;
 }

@@ -73,9 +73,9 @@ export class Rtc2027ConversionRepository {
   }
 
   /** XMLs convertidos dos últimos lotes de um cliente, para o ZIP (lê o XML, ao contrário da lista). */
-  async listClientConvertedXml(tenantId: string, clientName: string) {
+  async listClientConvertedXml(tenantId: string, clientName: string, ids?: string[]) {
     return this.db.rtc2027Conversion.findMany({
-      where: { tenantId, clientName },
+      where: { tenantId, clientName, ...(ids && { id: { in: ids } }) },
       orderBy: { createdAt: "asc" },
       take: MAX_LIST,
       select: {
@@ -84,6 +84,13 @@ export class Rtc2027ConversionRepository {
         documents: { select: { tipo: true, fileName: true, convertedXml: true } },
       },
     });
+  }
+
+  /** Apaga o cenário; os documentos saem junto (`onDelete: Cascade`). `false` se não existe. */
+  async delete(tenantId: string, id: string): Promise<boolean> {
+    const { count } = await this.db.rtc2027Conversion.deleteMany({ where: { id, tenantId } });
+
+    return count > 0;
   }
 
   async getDocumentXml(

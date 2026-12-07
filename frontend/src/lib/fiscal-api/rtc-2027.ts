@@ -1,4 +1,4 @@
-import { authHeaders, buildApiUrl, getJson } from "./client";
+import { authHeaders, buildApiUrl, getJson, readApiError } from "./client";
 import { toUserFacingError } from "@/lib/user-facing-error";
 
 export * from "./rtc-2027-shared";
@@ -63,3 +63,12 @@ export async function uploadRtc2027Conversion(
   };
 }
 
+/** Apaga o cenário convertido (os documentos saem junto). */
+export async function deleteRtc2027Conversion(id: string): Promise<void> {
+  const res = await fetch(buildApiUrl(`/api/rtc-2027/conversions/${id}`), {
+    method: "DELETE",
+    headers: await authHeaders(),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(await readApiError(res));
+}

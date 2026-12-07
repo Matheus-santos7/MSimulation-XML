@@ -31,7 +31,7 @@ export async function converterRtc2027Action(
   if (files.length < RTC_2027_MIN_BATCH_SIZE || files.length > RTC_2027_MAX_BATCH_SIZE) {
     return {
       error:
-        "Selecione de 4 a 6 XMLs: Remessa, Retorno, Venda e Devolução, mais o CT-e da Remessa e o da Venda, se houver",
+        "Selecione de 4 a 20 XMLs: a cadeia completa, com Remessa, Retorno, Venda e Devolução (e os CT-e, se houver)",
     };
   }
   const invalid = files.filter(

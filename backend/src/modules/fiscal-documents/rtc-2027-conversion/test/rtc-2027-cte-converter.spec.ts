@@ -148,7 +148,7 @@ describe("convertRtc2027Batch com CT-e", () => {
   it("CT-e não conta como NF-e: lote só com CT-e continua bloqueado", () => {
     const details = blockedDetails(() => convertRtc2027Batch(guarded(CTES)));
 
-    assert.ok(details.includes("O lote deve ter exatamente 4 NF-e, mas tem 0."));
+    assert.ok(details.includes("O lote deve ter ao menos 4 NF-e, mas tem 0."));
   });
 });
 

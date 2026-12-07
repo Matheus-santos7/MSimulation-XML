@@ -947,15 +947,15 @@ describe("contrato HTTP — conversão RTC 2027 (MEMBER)", () => {
     assert.equal(res.statusCode, 400);
     assert.deepEqual(res.json(), {
       error:
-        "Envie de 4 a 6 XMLs: Remessa, Retorno, Venda e Devolução, mais o CT-e da Remessa e o da Venda, se houver",
+        "Envie de 4 a 20 XMLs: a cadeia completa, com Remessa, Retorno, Venda e Devolução (e os CT-e, se houver)",
     });
   });
 
-  it("POST recusa mais de 6 arquivos", async () => {
-    const res = await upload(vendas(7));
+  it("POST recusa mais de 20 arquivos", async () => {
+    const res = await upload(vendas(21));
 
     assert.equal(res.statusCode, 400);
-    assert.deepEqual(res.json(), { error: "Envie de 4 a 6 XMLs de até 500 KB cada" });
+    assert.deepEqual(res.json(), { error: "Envie de 4 a 20 XMLs de até 500 KB cada" });
   });
 
   it("POST recusa lote sem o nome do cliente", async () => {

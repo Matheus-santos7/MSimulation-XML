@@ -71,12 +71,17 @@ function AppShellInner({
     <div className="flex h-dvh w-full overflow-hidden bg-background text-foreground text-[15px]">
       <aside className="w-56 shrink-0 border-r border-sidebar-border flex flex-col bg-sidebar">
         <div className="px-3.5 py-3.5 border-b border-sidebar-border">
-          <BrandLogo variant="full" href={rtc2027Only ? RTC_2027_ONLY_HOME : "/"} />
+          {/* Login RTC 2027: o único destino é a própria página; pré-carregá-la só gera render lento. */}
+          <BrandLogo
+            variant="full"
+            href={rtc2027Only ? RTC_2027_ONLY_HOME : "/"}
+            prefetch={rtc2027Only ? false : undefined}
+          />
         </div>
 
         {rtc2027Only ? (
           <nav className="flex-1 px-2.5 py-2.5 space-y-0.5 overflow-hidden">
-            <Link href={RTC_2027_ONLY_HOME} className={shellNavLinkClass(true)}>
+            <Link href={RTC_2027_ONLY_HOME} prefetch={false} className={shellNavLinkClass(true)}>
               <FileCog className="size-4 shrink-0 opacity-80" />
               <span className="truncate">Conversão RTC 2027</span>
             </Link>

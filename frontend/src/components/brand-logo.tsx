@@ -7,6 +7,8 @@ type BrandLogoProps = {
   variant?: "full" | "compact" | "mark" | "hero";
   className?: string;
   href?: string;
+  /** `false` desliga o prefetch do link (menu de destino único, como o login RTC 2027). */
+  prefetch?: boolean;
 };
 
 function BrandMark({ className, size = "md" }: { className?: string; size?: "sm" | "md" | "lg" }) {
@@ -25,7 +27,9 @@ function BrandMark({ className, size = "md" }: { className?: string; size?: "sm"
       aria-hidden
     >
       <div className="absolute inset-0 bg-[linear-gradient(135deg,transparent_40%,oklch(0.769_0.166_70.5_/_0.08)_100%)]" />
-      <span className={cn("relative font-mono font-black tracking-tighter text-accent", text)}>M</span>
+      <span className={cn("relative font-mono font-black tracking-tighter text-accent", text)}>
+        M
+      </span>
       <span
         className={cn(
           "absolute font-mono text-brand-xml opacity-80",
@@ -74,7 +78,7 @@ function BrandWordmark({ variant }: { variant: BrandLogoProps["variant"] }) {
   );
 }
 
-export function BrandLogo({ variant = "full", className, href = "/" }: BrandLogoProps) {
+export function BrandLogo({ variant = "full", className, href = "/", prefetch }: BrandLogoProps) {
   const markSize = variant === "hero" ? "lg" : variant === "compact" ? "sm" : "md";
   const content = (
     <>
@@ -90,7 +94,12 @@ export function BrandLogo({ variant = "full", className, href = "/" }: BrandLogo
 
   if (variant === "mark") {
     return href ? (
-      <Link href={href} className={cn("inline-flex", className)} aria-label={BRAND.fullName}>
+      <Link
+        href={href}
+        prefetch={prefetch}
+        className={cn("inline-flex", className)}
+        aria-label={BRAND.fullName}
+      >
         <BrandMark size={markSize} />
       </Link>
     ) : (
@@ -100,7 +109,11 @@ export function BrandLogo({ variant = "full", className, href = "/" }: BrandLogo
 
   if (href) {
     return (
-      <Link href={href} className={cn(layout, "group hover:opacity-95 transition-opacity")}>
+      <Link
+        href={href}
+        prefetch={prefetch}
+        className={cn(layout, "group hover:opacity-95 transition-opacity")}
+      >
         {content}
       </Link>
     );

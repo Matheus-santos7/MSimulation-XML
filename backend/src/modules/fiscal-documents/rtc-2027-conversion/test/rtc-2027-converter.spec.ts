@@ -12,7 +12,8 @@ import { guardNfeXml } from "../rules/xml-guard.js";
  * Golden: `fixtures/expected` nasceu da saída do `manipulador.py` (lxml) para `fixtures/input`, uma
  * cadeia montada a partir dos fixtures do nfe-xml (sem dado de cliente), com PIS/COFINS valorados,
  * gDif no IBS UF e gRed na CBS. Única divergência intencional do script: o IBS de 2027 dividido
- * em 0,05% UF + 0,05% Município (o script mantinha a alíquota de 2026). Saída byte a byte igual.
+ * em 0,05% UF + 0,05% Município (o script mantinha a alíquota de 2026). Outras divergências intencionais: a natOp da Devolução fica como veio e, com tPag 90 (sem pagamento),
+ * o vPag fica 0.00. Fora isso, a saída é byte a byte igual.
  */
 const FILES = ["remessa.xml", "retorno.xml", "venda.xml", "devolucao.xml"];
 
@@ -125,17 +126,12 @@ describe("convertRtc2027Batch", () => {
     assert.ok(venda.convertedXml.includes("<vProdLiqTot>592.91</vProdLiqTot>"));
   });
 
-  it("devolução recebe natOp, finNFe 5 e tpNFCredito 03", () => {
+  it("devolução recebe finNFe 5 e tpNFCredito 03 e mantém a natOp original", () => {
     const devolucao = byTipo(convertRtc2027Batch(guarded()), "Devolução");
 
     assert.deepEqual(
       devolucao.campos.filter((c) => ["natOp", "finNFe", "tpNFCredito"].includes(c.campo)),
       [
-        {
-          campo: "natOp",
-          antes: "Devolucao de venda",
-          depois: "Retorno de mercadoria não entregue",
-        },
         { campo: "finNFe", antes: "4", depois: "5" },
         { campo: "tpNFCredito", antes: "(inexistente)", depois: "03" },
       ],
@@ -187,6 +183,45 @@ describe("convertRtc2027Batch", () => {
         ["Devolução", "devolucao.xml"],
       ],
     );
+  });
+
+  it("emissor com <NFref> na devolução (CFOP 2201, natOp própria): só muda o que a regra exige", () => {
+    const natOp = "Retorno por Recusa ou nao localizacao";
+    const notes = convertRtc2027Batch(
+      guarded(FILES, (name, xml) =>
+        name !== "devolucao.xml"
+          ? xml
+          : xml
+              .replace("Devolucao de venda", natOp)
+              .replace("<CFOP>1202", "<CFOP>2201")
+              .replace(
+                /<DFeReferenciado>\s*<chaveAcesso>(\d{44})<\/chaveAcesso>\s*<\/DFeReferenciado>/,
+                "",
+              )
+              .replace(
+                "</ide>",
+                "<NFref><refNFe>41260678242849000169550050000000071423282896</refNFe></NFref></ide>",
+              ),
+      ),
+    );
+    const devolucao = byTipo(notes, "Devolução");
+    const venda = byTipo(notes, "Venda");
+
+    assert.equal(devolucao.tipo, "Devolução");
+    assert.ok(devolucao.convertedXml.includes(`<refNFe>${venda.chave}</refNFe>`));
+    assert.ok(!devolucao.convertedXml.includes("<DFeReferenciado>"));
+    assert.ok(devolucao.convertedXml.includes("<CFOP>2201</CFOP>"));
+    assert.ok(devolucao.convertedXml.includes(`<natOp>${natOp}</natOp>`));
+    assert.ok(devolucao.convertedXml.includes("<tpNFCredito>03</tpNFCredito>"));
+  });
+
+  it("tPag 90 (sem pagamento) mantém vPag 0.00; com pagamento, vPag acompanha o vNFTot", () => {
+    const notes = convertRtc2027Batch(guarded());
+
+    assert.ok(byTipo(notes, "Remessa").convertedXml.includes("<vPag>0.00</vPag>"));
+    assert.ok(byTipo(notes, "Retorno").convertedXml.includes("<vPag>0.00</vPag>"));
+    const venda = byTipo(notes, "Venda").convertedXml;
+    assert.equal(venda.match(/<vNFTot>([^<]+)</)![1], venda.match(/<vPag>([^<]+)</)![1]);
   });
 
   it("bloqueia lote com 3 notas", () => {

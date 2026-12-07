@@ -7,20 +7,27 @@ import { getAuthMe } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
+/** Diagnóstico do loop de navegação da Conversão RTC 2027: registra por que o layout redireciona. */
+function redirectLogged(reason: string, to: string, pathHeader?: string | null): never {
+  console.warn(`[app-layout] redirect reason=${reason} path=${pathHeader ?? "-"} to=${to}`);
+  redirect(to);
+}
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await getAuthMe();
   if (!me) {
-    redirect("/login?session=expired");
+    redirectLogged("no-session", "/login?session=expired");
   }
   if (!me.emailVerified) {
-    redirect("/login/verificar-email");
+    redirectLogged("email-not-verified", "/login/verificar-email");
   }
   if (me.needsOnboarding || !me.tenant) {
-    redirect("/onboarding/empresa");
+    redirectLogged("needs-onboarding", "/onboarding/empresa");
   }
   const rtc2027Only = isRtc2027OnlyRole(me.role);
-  if (rtc2027Only && !isRtc2027OnlyPath((await headers()).get(PATHNAME_HEADER) ?? "/")) {
-    redirect(RTC_2027_ONLY_HOME);
+  const pathHeader = rtc2027Only ? (await headers()).get(PATHNAME_HEADER) : null;
+  if (rtc2027Only && !isRtc2027OnlyPath(pathHeader ?? "/")) {
+    redirectLogged("rtc-2027-only", RTC_2027_ONLY_HOME, pathHeader);
   }
 
   return (

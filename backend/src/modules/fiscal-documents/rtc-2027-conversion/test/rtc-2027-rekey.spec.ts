@@ -17,18 +17,20 @@ const FILES = [
 /** 07/12/2026 15:30:45 em Brasília (UTC-3). */
 const NOW = new Date("2026-12-07T18:30:45Z");
 
-function convert(): ConvertedNote[] {
+function convertWith(edit: (name: string, xml: string) => string): ConvertedNote[] {
   const files = FILES.map((name) =>
     guardNfeXml(
       name,
       new TextEncoder().encode(
-        readFileSync(new URL(`./fixtures/input/${name}`, import.meta.url), "utf-8"),
+        edit(name, readFileSync(new URL(`./fixtures/input/${name}`, import.meta.url), "utf-8")),
       ),
     ),
   );
 
   return convertRtc2027Batch(files, NOW);
 }
+
+const convert = () => convertWith((_, xml) => xml);
 
 const byFile = (notes: ConvertedNote[], name: string) => notes.find((n) => n.fileName === name)!;
 const values = (xml: string, tag: string) =>
@@ -99,6 +101,30 @@ describe("redatar a cadeia", () => {
     assert.deepEqual(values(byFile(notes, "cte-venda.xml").convertedXml, "chave"), [
       chaveDe("venda.xml"),
     ]);
+  });
+
+  it("refaz também a chave referenciada de nota fora do lote (ex.: Remessas extras do Retorno ML)", () => {
+    const fora = "41260578242849000169550050000000021000000018";
+    const notas = convertWith((name, xml) =>
+      name === "retorno.xml"
+        ? xml.replace(/(<NFref>[\s\S]*?<\/NFref>)/, `$1<NFref><refNFe>${fora}</refNFe></NFref>`)
+        : xml,
+    );
+    const retorno = byFile(notas, "retorno.xml");
+
+    assert.equal(chaveDigit(fora.slice(0, 43)), fora[43]);
+    assert.deepEqual(values(retorno.convertedXml, "refNFe"), [
+      byFile(notas, "remessa.xml").chave,
+      rekeyChave(fora, "2612"),
+    ]);
+    assert.ok(retorno.log.some((l) => l.includes("fora do lote")));
+  });
+
+  it("troca a data 'emitida em' do texto pela data da conversão", () => {
+    const devolucao = byFile(notes, "devolucao.xml").convertedXml;
+
+    assert.match(devolucao, /emitida em 07\/12\/2026/);
+    assert.doesNotMatch(devolucao, /emitida em 13\/06\/2026/);
   });
 
   it("troca dhEmi, dhSaiEnt e dhRecbto pelo instante da conversão", () => {

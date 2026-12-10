@@ -255,16 +255,27 @@ describe("convertRtc2027Batch", () => {
     assert.ok(details.some((d) => d.startsWith("Vínculo quebrado: Venda")));
   });
 
-  it("bloqueia nota com dois <detPag>", () => {
-    const details = blockedDetails(() =>
-      convertRtc2027Batch(
-        guarded(FILES, (name, xml) =>
-          name === "venda.xml" ? xml.replace(/(<detPag>[\s\S]*?<\/detPag>)/, "$1$1") : xml,
-        ),
+  it("aceita vários <detPag> (Amazon): mantém os menores e o maior absorve a diferença", () => {
+    // 815.86 vira 715.86 (cartão) + 100.00 (vale): mesmo total, duas formas de pagamento.
+    const notes = convertRtc2027Batch(
+      guarded(FILES, (name, xml) =>
+        name === "venda.xml"
+          ? xml.replace(
+              /(<detPag>[\s\S]*?<\/detPag>)/,
+              (pag) =>
+                pag.replace("<vPag>815.86</vPag>", "<vPag>715.86</vPag>") +
+                "<detPag><tPag>05</tPag><vPag>100.00</vPag></detPag>",
+            )
+          : xml,
       ),
     );
+    const venda = byTipo(notes, "Venda").convertedXml;
+    const vPags = [...venda.matchAll(/<vPag>([^<]+)</g)].map((m) => Number(m[1]));
+    const vNFTot = Number(venda.match(/<vNFTot>([^<]+)</)![1]);
 
-    assert.ok(details.some((d) => d.includes("possui 2 <detPag>/<vPag>")));
+    assert.equal(vPags.length, 2);
+    assert.equal(vPags[1], 100);
+    assert.equal((vPags[0] + vPags[1]).toFixed(2), vNFTot.toFixed(2));
   });
 
   it("bloqueia valor numérico inválido em vez de quebrar", () => {

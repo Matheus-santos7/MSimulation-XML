@@ -337,13 +337,6 @@ function validarLote(notas: Note[]): Note[] {
   for (const n of nf) criarTagsAusentes(n);
 
   for (const n of nf) {
-    const detPags = findAll(n.infNFe, "pag/detPag");
-    if (detPags.length !== 1) {
-      erros.push(
-        `${n.tipo} (${n.fileName}): possui ${detPags.length} <detPag>/<vPag>. ` +
-          "Deve haver exatamente 1 — remova os excedentes e rode novamente.",
-      );
-    }
     const temCbs = find(n.infNFe, "det/imposto/IBSCBS/gIBSCBS") !== null;
     if (temCbs && !find(n.infNFe, "total/IBSCBSTot/gCBS/vCBS")) {
       erros.push(`${n.tipo} (${n.fileName}): <IBSCBSTot>/<gCBS>/<vCBS> não encontrado.`);
@@ -618,24 +611,42 @@ function recalcularIbsCbs(n: Note): void {
   n.antes.set("Σ vItem", arred(vitemAntes));
   n.depois.set("Σ vItem", arred(vitemDepois));
 
-  // W60-10: vNFTot = Σ vItem; o pagamento (único <detPag>) cobre o total da nota
+  // W60-10: vNFTot = Σ vItem
   const totalNf = arred(vitemDepois);
-  // tPag 90 é "sem pagamento": o vPag fica como veio (0.00) e não passa a cobrir o total.
-  const semPagamento = textOf(find(n.infNFe, "pag/detPag/tPag")).trim() === "90";
-  for (const [rotulo, caminho] of [
-    ["vNFTot", "total/vNFTot"],
-    ["vPag", "pag/detPag/vPag"],
-  ] as const) {
-    if (rotulo === "vPag" && semPagamento) continue;
-    const el = required(n.infNFe, caminho, n.fileName);
-    n.antes.set(rotulo, textOf(el));
-    setText(el, totalNf);
-    n.depois.set(rotulo, textOf(el));
-  }
+  const vNFTot = required(n.infNFe, "total/vNFTot", n.fileName);
+  n.antes.set("vNFTot", textOf(vNFTot));
+  setText(vNFTot, totalNf);
+  n.depois.set("vNFTot", totalNf);
+  ajustarPagamento(n, new Dec(totalNf));
 
   if (find(n.infNFe, "det/imposto/IBSCBS/gIBSCBS/gTribRegular")) {
     n.avisos.push("Há grupo <gTribRegular>: suas alíquotas NÃO foram alteradas.");
   }
+}
+
+/**
+ * Σ vPag − vTroco = vNFTot. Com vários <detPag> (Amazon: cartão + vale, por exemplo), os outros
+ * ficam como vieram e o de maior valor absorve a diferença. tPag 90 é "sem pagamento": não muda.
+ */
+function ajustarPagamento(n: Note, totalNf: Dec): void {
+  const pagos = findAll(n.infNFe, "pag/detPag").filter(
+    (d) => textOf(find(d, "tPag")).trim() !== "90",
+  );
+  if (pagos.length === 0) return;
+
+  const maior = pagos.reduce((a, b) => (soma(b, ["vPag"]).gt(soma(a, ["vPag"])) ? b : a));
+  const outros = pagos.filter((d) => d !== maior).reduce((s, d) => s.plus(soma(d, ["vPag"])), ZERO);
+  const novo = totalNf.plus(soma(n.infNFe, ["pag/vTroco"])).minus(outros);
+  const vPag = required(maior, "vPag", n.fileName);
+  n.antes.set("vPag", textOf(vPag));
+  if (novo.isNegative()) {
+    n.avisos.push(`Os outros <detPag> já passam do total ${arred(totalNf)}; vPag mantido.`);
+  } else {
+    setText(vPag, arred(novo));
+    if (pagos.length > 1)
+      n.log.push(`${pagos.length} <detPag>: diferença lançada no de maior valor.`);
+  }
+  n.depois.set("vPag", textOf(vPag));
 }
 
 // ---------------------------------------------------------------------------

@@ -15,6 +15,7 @@ const SAO_PAULO = "America/Sao_Paulo";
 const OFFSET = "-03:00";
 const CHAVE_RE = /\d{44}/g;
 const DATE_TAGS = ["dhEmi", "dhSaiEnt", "dhRecbto"];
+const EMITIDA_EM_RE = /(emitid[ao] em )\d{2}\/\d{2}\/\d{4}/gi;
 
 export type Issued = { timestamp: string; aamm: string };
 
@@ -60,22 +61,37 @@ export function rekeyChave(chave: string, aamm: string): string {
   return base + chaveDigit(base);
 }
 
-function swapKeys(value: string, keys: Map<string, string>): string {
-  return value.replace(CHAVE_RE, (k) => keys.get(k) ?? k);
+/**
+ * Troca cada chave pela nova. Chave de nota fora do lote (ex.: as várias Remessas que um Retorno do
+ * Mercado Livre referencia) também vai para o AAMM novo: a regra é a mesma, então bate com a chave
+ * que essa nota recebe ao ser convertida em outro lote no mesmo mês. Só entra o que tem DV válido.
+ */
+function swapKeys(value: string, keys: Map<string, string>, aamm: string): string {
+  return value.replace(CHAVE_RE, (k) => {
+    if (!keys.has(k) && chaveDigit(k.slice(0, 43)) === k[43]) keys.set(k, rekeyChave(k, aamm));
+
+    return keys.get(k) ?? k;
+  });
 }
 
-function replaceKeys(node: Node, keys: Map<string, string>): void {
+function replaceKeys(node: Node, keys: Map<string, string>, aamm: string, emitidaEm: string): void {
   if (isElement(node)) {
-    const attrs = Array.from({ length: node.attributes.length }, (_, i) => node.attributes.item(i)!);
+    const attrs = Array.from(
+      { length: node.attributes.length },
+      (_, i) => node.attributes.item(i)!,
+    );
     for (const attr of attrs) {
-      const next = swapKeys(attr.value, keys);
+      const next = swapKeys(attr.value, keys, aamm);
       if (next !== attr.value) node.setAttribute(attr.name, next);
     }
   } else if (isText(node)) {
     const text = node as CharacterData;
-    text.data = swapKeys(text.data, keys);
+    // "ref. NF <chave>, emitida em 05/12/2026" (infCpl): a data acompanha a da nota referenciada.
+    text.data = swapKeys(text.data, keys, aamm).replace(EMITIDA_EM_RE, `$1${emitidaEm}`);
   }
-  for (let child = node.firstChild; child; child = child.nextSibling) replaceKeys(child, keys);
+  for (let child = node.firstChild; child; child = child.nextSibling) {
+    replaceKeys(child, keys, aamm, emitidaEm);
+  }
 }
 
 function elementsNamed(root: Element, name: string): Element[] {
@@ -95,12 +111,22 @@ export function redateBatch(docs: (Doc & { chave: string })[], now: Date): void 
     const emi = elementsNamed(doc.root, "dhEmi")[0];
     doc.antes.set("dhEmi", textOf(emi ?? null));
     doc.depois.set("dhEmi", timestamp);
-    for (const tag of DATE_TAGS) elementsNamed(doc.root, tag).forEach((el) => setText(el, timestamp));
+    for (const tag of DATE_TAGS)
+      elementsNamed(doc.root, tag).forEach((el) => setText(el, timestamp));
     for (const dv of elementsNamed(doc.root, "cDV")) setText(dv, chave.slice(43));
 
     doc.log.push(`Chave de acesso refeita para ${aamm.slice(2)}/${aamm.slice(0, 2)}: ${chave}.`);
     doc.chave = chave;
   }
 
-  for (const doc of docs) replaceKeys(doc.root, keys);
+  const [ano, mes, dia] = timestamp.slice(0, 10).split("-");
+  const doLote = new Set(keys.keys());
+  for (const doc of docs) {
+    const antes = keys.size;
+    replaceKeys(doc.root, keys, aamm, `${dia}/${mes}/${ano}`);
+    const fora = [...keys.keys()].slice(antes).filter((k) => !doLote.has(k));
+    if (fora.length > 0) {
+      doc.log.push(`Referência(s) fora do lote refeita(s) com o AAMM ${aamm}: ${fora.join(", ")}.`);
+    }
+  }
 }

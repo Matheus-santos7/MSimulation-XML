@@ -6,7 +6,7 @@ const PRODUCTION_DEFAULT_HOPS = 1;
 
 /**
  * `TRUST_PROXY` → `trustProxy` do Fastify (S-3). Aceita `true`/`false`, número de saltos
- * (`1`: só o proxy da infra; `2`: proxy + frontend em outro host, como Vercel → Render) ou lista
+ * (`1`: só o proxy da infra; `2`: proxy + frontend em outro host, que chama a API) ou lista
  * de IPs/CIDRs separada por vírgula. Sem valor: 1 salto em produção, nada fora dela.
  *
  * `true` confia em todo o `X-Forwarded-For`, que o cliente escolhe: o rate limit por IP deixa de

@@ -36,7 +36,7 @@ pnpm --filter @msimulation-xml/backend exec tsc --noEmit
 ## Regras do projeto (resumo)
 
 - **Thin client:** lógica fiscal, XML e parse de planilhas ficam no **backend**, não no frontend.
-- **Backend por feature:** cada pasta em `src/modules/<contexto>/<feature>/` junta controller, service, use cases, repository e DTOs. O que está em `rules/` é regra pura e não importa Nest, Fastify nem Prisma.
+- **Backend por feature:** cada pasta em `src/modules/<contexto>/<feature>/` junta controller, service, use cases, repository e DTOs. O que está em `rules/` não importa Nest nem Fastify; o teste `backend/src/test/architecture.spec.ts` confere.
 - **Secrets:** só placeholders em `.env.example`. Sem chaves reais, dumps ou CNPJs de produção no git.
 - **Idioma do código:** inglês (exceto termos fiscais BR: NFe, CTe, CFOP, CST…).
 

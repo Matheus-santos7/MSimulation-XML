@@ -36,7 +36,7 @@ pnpm --filter @msimulation-xml/backend exec tsc --noEmit
 ## Regras do projeto (resumo)
 
 - **Thin client:** lógica fiscal, XML e parse de planilhas ficam no **backend**, não no frontend.
-- **Clean Architecture (backend):** `domain` não importa Fastify/Prisma.
+- **Backend por feature:** cada pasta em `src/modules/<contexto>/<feature>/` junta controller, service, use cases, repository e DTOs. O que está em `rules/` é regra pura e não importa Nest, Fastify nem Prisma.
 - **Secrets:** só placeholders em `.env.example`. Sem chaves reais, dumps ou CNPJs de produção no git.
 - **Idioma do código:** inglês (exceto termos fiscais BR: NFe, CTe, CFOP, CST…).
 
@@ -57,7 +57,7 @@ Sugestão de exploração (1–2 semanas):
 ### Checklist antes do primeiro PR
 
 - [ ] `pnpm db:setup && pnpm dev` sobe sem erro
-- [ ] Entendo `domain` / `application` / `infrastructure` / `presentation`
+- [ ] Entendo o caminho controller → service ou use case → repository
 - [ ] Sei a diferença UI validation vs domínio
 - [ ] Li o aviso: simulador, não produção SEFAZ
 - [ ] Não coloquei lógica fiscal no frontend

@@ -483,7 +483,7 @@ pnpm docker:up
 curl -sf http://localhost:8080/health
 ```
 
-Imagem: [`../infra/fiscal-validator-proxy/Dockerfile`](../infra/fiscal-validator-proxy/Dockerfile). Deploy: [`../render.yaml`](../render.yaml).
+Imagem: [`../infra/fiscal-validator-proxy/Dockerfile`](../infra/fiscal-validator-proxy/Dockerfile). Deploy: [`../docs/deploy/servidor-linux.md`](../docs/deploy/servidor-linux.md).
 
 ### API de observabilidade
 

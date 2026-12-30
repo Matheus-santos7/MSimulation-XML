@@ -104,7 +104,9 @@ Na raiz:
 | `pnpm lint` | ESLint do frontend |
 | `pnpm depcheck` | Regras de dependência entre camadas (dependency-cruiser) |
 | `pnpm format` | Prettier |
-| `pnpm docker:prod:pull` / `up` / `down` / `logs` | Compose de produção (`infra/docker`) |
+| `pnpm docker:logs` | Logs do Postgres local |
+
+A produção não usa scripts do pnpm: ela roda o Compose de `infra/docker`, como explica o [guia de deploy](./docs/deploy/servidor-linux.md).
 
 Por pacote:
 
